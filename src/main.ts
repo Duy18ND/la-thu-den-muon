@@ -117,7 +117,8 @@ function start() {
     if (swapArt()) return;
     // Xoay máy làm trang cao thấp khác đi, phải trả cuộn về đúng tiến độ đang xem.
     // Một lần xoay có thể bắn nhiều sự kiện: giữ tiến độ của lần đầu.
-    keep ??= previousP;
+    // Đang chạy giữa hai cảnh thì về thẳng cảnh đích, không đứng lưng chừng.
+    keep ??= performance.now() < busyUntil ? heading : previousP;
     resize();
     requestAnimationFrame(() => {
       lenis.resize();
@@ -127,7 +128,8 @@ function start() {
   });
   resize();
 
-  const lenis = new Lenis({ lerp: calm ? 1 : 0.14, wheelMultiplier: 0.9 });
+  // Lenis không tự cuộn theo bánh xe: mỗi lần lăn hay vuốt đi đúng một cảnh (xem go/step bên dưới).
+  const lenis = new Lenis({ lerp: calm ? 1 : 0.14, virtualScroll: () => false });
   const pointer: Pointer = { x: 0, y: 0, vx: 0, vy: 0, active: false, scrolling: false };
   let last = { x: 0, y: 0, time: 0 };
   let mouseNx = 0;
@@ -135,8 +137,28 @@ function start() {
   /** Ngón tay đang làm gì: chưa rõ, cuộn trang, hay vuốt ve. Chốt một lần cho tới khi nhấc tay. */
   let touchIntent: 'none' | 'scroll' | 'pet' = 'none';
   let touchOrigin = { x: 0, y: 0 };
-  let userScrolled = false;
-  let settleIdle = 0;
+  /** Các chỗ dừng: bìa thư, giữa từng cảnh, rồi cuối truyện (nút mở thư). */
+  const stops = [0, ...SCENES.map((_, i) => sceneTargetP(i)), 1];
+  let busyUntil = 0;
+  let heading = 0;
+  const go = (p: number, seconds: number) => {
+    const duration = calm ? 0 : seconds;
+    heading = p;
+    busyUntil = performance.now() + duration * 1000 + 60;
+    lenis.scrollTo(p * lenis.limit, { duration, immediate: calm, easing: (t) => 0.5 - 0.5 * Math.cos(Math.PI * t) });
+  };
+  /** Sang chỗ dừng kế tiếp (1) hoặc trước đó (-1). Đang chuyển cảnh thì bỏ qua để không nhảy hai cảnh. */
+  const step = (dir: 1 | -1) => {
+    if (performance.now() < busyUntil || document.querySelector('dialog[open]')) return;
+    const at = lenis.limit > 0 ? lenis.scroll / lenis.limit : 0;
+    const next = dir > 0 ? stops.find((v) => v > at + 0.004) : [...stops].reverse().find((v) => v < at - 0.004);
+    if (next === undefined) return;
+    go(next, Math.min(at, next) < stops[1] - 0.004 ? 2.2 : 1.3); // đoạn mở đầu dài hơn, cho kịp xem Bông nhảy vào tem
+  };
+  const inDialog = (target: EventTarget | null) => target instanceof Element && target.closest('dialog') !== null;
+  let wheelAt = 0;
+  let wheelSize = 0;
+  let swiped = false;
 
   const move = (x: number, y: number) => {
     const now = performance.now();
@@ -157,21 +179,30 @@ function start() {
     mouseNx = 0;
     pointer.active = false;
   });
-  addEventListener('wheel', () => {
-    userScrolled = true;
-    settleIdle = 0;
-  }, { passive: true });
+  addEventListener('wheel', (e) => {
+    if (e.ctrlKey || inDialog(e.target)) return; // ctrl + lăn là phóng to; trong hộp thư thì cuộn chữ bình thường
+    e.preventDefault();
+    const size = Math.abs(e.deltaY);
+    // Bàn di chuột còn bắn tín hiệu rất lâu sau khi nhấc tay: chỉ tính lượt mới khi đã ngừng một nhịp hoặc lực tăng vọt.
+    const fresh = e.timeStamp - wheelAt > 180 || size > wheelSize * 1.5 + 20;
+    wheelAt = e.timeStamp;
+    wheelSize = size;
+    if (fresh && size >= 4 && size > Math.abs(e.deltaX)) step(e.deltaY > 0 ? 1 : -1);
+  }, { passive: false });
   addEventListener('keydown', (e) => {
-    if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', ' ', 'Home', 'End'].includes(e.key)) {
-      userScrolled = true;
-      settleIdle = 0;
-    }
+    if (e.target instanceof Element && e.target.closest('button, a, input, textarea, dialog')) return;
+    const down = ['ArrowDown', 'PageDown', ' '].includes(e.key) && !e.shiftKey;
+    const up = ['ArrowUp', 'PageUp'].includes(e.key) || (e.key === ' ' && e.shiftKey);
+    if (!down && !up && e.key !== 'Home' && e.key !== 'End') return;
+    e.preventDefault();
+    if (document.querySelector('dialog[open]')) return;
+    if (e.key === 'Home') go(0, 1);
+    else if (e.key === 'End') go(1, 1);
+    else step(down ? 1 : -1);
   });
   addEventListener('touchstart', (e) => {
     const t = e.touches[0];
-    // Tự hút vào cảnh chỉ dành cho lăn chuột và bàn phím; trên cảm ứng nó kéo mất vật đang định chạm.
-    userScrolled = false;
-    settleIdle = 0;
+    swiped = false;
     touchIntent = e.touches.length > 1 ? 'scroll' : 'none';
     touchOrigin = { x: t.clientX, y: t.clientY };
     // Chưa tính là tương tác cho tới khi rõ hướng; chạm tại chỗ đã có sự kiện click lo.
@@ -179,6 +210,8 @@ function start() {
   }, { passive: true });
   addEventListener('touchmove', (e) => {
     const t = e.touches[0];
+    // Một ngón thì trang không tự trôi (và không kéo xuống tải lại); hai ngón vẫn phóng to được.
+    if (e.touches.length === 1 && e.cancelable && !inDialog(e.target)) e.preventDefault();
     if (touchIntent === 'none') {
       const adx = Math.abs(t.clientX - touchOrigin.x);
       const ady = Math.abs(t.clientY - touchOrigin.y);
@@ -187,7 +220,12 @@ function start() {
     }
     pointer.scrolling = touchIntent === 'scroll';
     move(t.clientX, t.clientY);
-  }, { passive: true });
+    const dy = touchOrigin.y - t.clientY;
+    if (touchIntent === 'scroll' && !swiped && e.touches.length === 1 && Math.abs(dy) > 36 && !inDialog(e.target)) {
+      swiped = true;
+      step(dy > 0 ? 1 : -1);
+    }
+  }, { passive: false });
   const endTouch = () => {
     touchIntent = 'none';
     pointer.active = false;
@@ -203,11 +241,7 @@ function start() {
     btn.className = 'step';
     btn.setAttribute('aria-label', `Cảnh ${i + 1}: ${s.title}`);
     btn.title = `${i + 1}. ${s.title}`;
-    btn.addEventListener('click', () => {
-      userScrolled = false;
-      settleIdle = 0;
-      lenis.scrollTo(sceneTargetP(i) * lenis.limit, { duration: calm ? 0 : 1.0 });
-    });
+    btn.addEventListener('click', () => go(sceneTargetP(i), 1));
     journey.appendChild(btn);
     stepButtons.push(btn);
   });
@@ -273,27 +307,6 @@ function start() {
     const targetNx = calm ? 0 : mouseNx;
     camNx += (targetNx - camNx) * Math.min(1, dt * 6);
     if (Math.abs(camNx) < 0.0005 && targetNx === 0) camNx = 0;
-
-    // Lăn chuột hay bấm phím mà dừng lỡ cỡ giữa đoạn chuyển cảnh: tự hút êm vào cảnh gần nhất.
-    if (!calm && userScrolled && !document.querySelector('dialog[open]')) {
-      if (scrollMoving) {
-        settleIdle = 0;
-      } else {
-        settleIdle += dt;
-        if (settleIdle >= 0.22) {
-          userScrolled = false;
-          settleIdle = 0;
-          if (frame.kind === 'move') {
-            const target = frame.t < 0.5 ? frame.a : frame.b;
-            lenis.scrollTo(sceneTargetP(target) * lenis.limit, { duration: 0.45 });
-          } else if (frame.kind === 'intro' && frame.t > 0.58) {
-            lenis.scrollTo(sceneTargetP(0) * lenis.limit, { duration: 0.45 });
-          } else if (frame.kind === 'outro' && frame.t > 0.25 && frame.t < 0.9) {
-            lenis.scrollTo((frame.t >= 0.5 ? 1 : sceneTargetP(SCENES.length - 1)) * lenis.limit, { duration: 0.45 });
-          }
-        }
-      }
-    }
 
     if (frame.kind === 'move' && frame.a === 4) stage.setBloom(effects.lanternUV());
     stage.render(frame, p, camNx, calm);
@@ -399,11 +412,9 @@ function start() {
   $('letter-close').addEventListener('click', () => letter.close());
   closeOnBackdrop(letter);
   $('replay').addEventListener('click', () => {
-    userScrolled = false;
-    settleIdle = 0;
     letter.close();
     lenis.start();
-    lenis.scrollTo(0, { duration: 2.5 });
+    go(0, 2.5);
   });
   $('share').addEventListener('click', async () => {
     const button = $('share');

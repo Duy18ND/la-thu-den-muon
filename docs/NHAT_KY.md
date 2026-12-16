@@ -130,3 +130,6 @@ Mỗi model ghi cuối file: ngày, việc số mấy, file đã đổi, kết q
 
 - 16/12/2026: Claude Opus 5.5 (dọn file thừa, thử lần cuối). Xóa 35 ảnh mà mã không gọi tới (nửa trái/phải `-L` `-R`, 6 bảng hoạt ảnh, 5 đạo cụ), `docs/TOI_UU_DIEN_THOAI.md`, `docs/CLAUDE_RESUME.md`; `tools/make-phone-art.mjs` và `tools/anim-sheets.mjs` không xuất lại chúng nữa.
   - Thử trên Chromium và WebKit, 5 kích thước, máy chủ trả 404 thật, link quà giả có 6 ảnh mã hóa: 7 cảnh, 9 vùng chạm, ảnh, thư, nhạc, link sai mã, sai khóa, `?calm`, `?thu-thach` đều đạt. Chưa thử máy thật.
+
+- 16/12/2026: Claude Sonnet (mỗi lần vuốt hoặc lăn qua một cảnh, đã duyệt). Đổi: `src/main.ts`. Lenis không còn tự cuộn theo bánh xe; vuốt, lăn, phím đi tới chỗ dừng kế tiếp (bìa, 7 cảnh, cuối truyện), đang chạy thì bỏ qua; bỏ phần tự hút. Chuyển cảnh vẫn theo p.
+  - `npm run build` đạt. Chromium cảm ứng, chuột, phím, WebKit và bài thử phòng kỷ niệm đều đạt. Chưa thử máy thật. Đã duyệt đẩy bản thử.
