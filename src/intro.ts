@@ -60,12 +60,6 @@ export function drawIntro(g: CanvasRenderingContext2D, cat: Cat, o: IntroState) 
   if (alpha <= 0.01) return;
   g.save();
   g.globalAlpha = alpha;
-  // Lúc ngồi chờ, ngực Bông phập phồng nhẹ
-  if (t < WALK[0] && !o.calm) {
-    g.translate(x, y);
-    g.scale(1, 1 + Math.sin(o.time * 2.2) * 0.012);
-    g.translate(-x, -y);
-  }
   cat.draw(g, { x, ground: y, scale: s, forward: 1, action, carry: false, happy: 0, calm: o.calm, t: o.time, dt: o.dt });
   g.restore();
 }

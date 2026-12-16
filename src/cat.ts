@@ -28,6 +28,8 @@ export interface CatPose {
   react?: number;
   /** Số giây từ lúc tỉnh khỏi giấc mơ (cảnh 7). */
   wake?: number;
+  /** Toạ độ chuyển động theo cuộn (độc lập với lia camera/chuột), tránh Bông bước tại chỗ khi đứng yên. */
+  motion?: number;
   t: number;
   dt: number;
 }
@@ -76,10 +78,8 @@ const EXTRA = {
 // Ba bảng hoạt ảnh của Bông (anim.ts). Số ô cao là cỡ ô khi vẽ ở scale 1, chọn để thân Bông cao ngang các dáng cũ.
 const REACT: [number, number][] = [[0, 0.2], [1, 0.24], [2, 0.16], [3, 0.2], [4, 0.2], [3, 0.2], [4, 0.2], [5, 0.65], [6, 0.95]];
 const REACT_LEN = clipLength(REACT);
-const IDLE: [number, number][] = [
-  [0, 1.7], [1, 1.7], [0, 1.5], [2, 0.16], [0, 1.2], [1, 1.6], [3, 0.5], [4, 0.5], [3, 0.5],
-  [0, 1.4], [1, 1.6], [5, 0.3], [0, 1.4], [2, 0.16], [1, 1.8], [0, 1.4], [6, 1.6],
-];
+/** Ngồi yên tĩnh, chỉ chớp mắt nhẹ mỗi ~4 giây khi không chạm và không cuộn. */
+const IDLE: [number, number][] = [[0, 3.8], [2, 0.15], [0, 4.2], [2, 0.14]];
 const IDLE_LEN = clipLength(IDLE);
 const REACT_CELL = 205;
 const IDLE_CELL = 171;
@@ -122,7 +122,7 @@ export function drawEnvelope(g: G, size = 1) {
 }
 
 export class Cat {
-  private lastX: number | null = null;
+  private lastTrack: number | null = null;
   private phase = 0;
   private pace = 0;
   private idle = 9;
@@ -133,20 +133,23 @@ export class Cat {
 
   /** Trả về true mỗi khi Bông vừa bước thêm một nhịp chân (để in dấu chân lên tuyết). */
   draw(g: G, o: CatPose): boolean {
-    let dx = this.lastX === null ? 0 : o.x - this.lastX;
-    this.lastX = o.x;
+    const track = o.motion ?? o.x;
+    let dx = this.lastTrack === null ? 0 : track - this.lastTrack;
+    this.lastTrack = track;
     if (Math.abs(dx) > 75) {
       dx = 0;
       this.idle = 9;
       this.stepDist = 0;
     }
-    const moving = Math.abs(dx) > 0.25;
+    const moving = Math.abs(dx) > 0.45;
     this.idle = moving ? 0 : this.idle + o.dt;
-    this.pace += ((this.idle < 0.22 ? 1 : 0) - this.pace) * Math.min(1, o.dt * 11);
+    this.pace += ((this.idle < 0.12 ? 1 : 0) - this.pace) * Math.min(1, o.dt * 16);
 
     const strideUnit = o.action === 'run' || o.action === 'pounce' ? CYCLE * 0.82 : CYCLE;
-    this.phase = (this.phase + Math.abs(dx) / (strideUnit * o.scale)) % 1;
-    this.walkPos += Math.abs(dx) / (WALK_STEP * o.scale);
+    if (moving) {
+      this.phase = (this.phase + Math.abs(dx) / (strideUnit * o.scale)) % 1;
+      this.walkPos += Math.abs(dx) / (WALK_STEP * o.scale);
+    }
 
     let stepped = false;
     if (moving && (o.action === 'walk' || o.action === 'run')) {
@@ -158,9 +161,9 @@ export class Cat {
       }
     }
 
-    const pose: CatAction = o.action === 'walk' && this.idle > 0.65 ? 'sit' : o.action;
+    const pose: CatAction = o.action === 'walk' && this.idle > 0.15 ? 'sit' : o.action;
 
-    if (Math.abs(dx) > 0.45) this.facing = Math.sign(dx);
+    if (Math.abs(dx) > 0.7) this.facing = Math.sign(dx);
     else this.facing = o.forward;
 
     const baseSprites = WALK.every(ready) && ready(RUN) && ready(SIT) && ready(CROUCH);
@@ -315,8 +318,8 @@ export class Cat {
     const w = img.naturalWidth * k;
     const h = img.naturalHeight * k;
 
-    const slowBreath = pose === 'curl' ? 0.024 : pose === 'sit' || pose === 'lookup' || pose === 'purr' ? 0.015 : 0.008;
-    const breathe = o.calm ? 1 : 1 + Math.sin(o.t * (pose === 'curl' ? 1.5 : 2.2)) * slowBreath;
+    const slowBreath = pose === 'curl' ? 0.016 : 0;
+    const breathe = o.calm || slowBreath === 0 ? 1 : 1 + Math.sin(o.t * 1.5) * slowBreath;
     const purrSq = o.calm ? 1 : 1 + Math.sin(o.happy * Math.PI) * 0.045;
 
     g.translate(0, -(runHop + happyHop));

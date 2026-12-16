@@ -29,7 +29,7 @@ const promptEl = $('prompt');
 const journey = $('journey');
 const openButton = $<HTMLButtonElement>('open');
 const letter = $<HTMLDialogElement>('letter');
-$('spacer').style.height = `${TOTAL * 95 + 100}vh`;
+$('spacer').style.height = `${TOTAL * 72 + 100}vh`;
 const showLetterText = () => {
   $('letter-name').textContent = `${gift.t} thân mến,`;
   $('letter-text').textContent = gift.l;
@@ -117,9 +117,17 @@ function start() {
   });
   resize();
 
-  const lenis = new Lenis({ lerp: calm ? 1 : 0.09 });
-  const pointer: Pointer = { x: 0, y: 0, vx: 0, vy: 0, active: false };
+  const lenis = new Lenis({ lerp: calm ? 1 : 0.14, wheelMultiplier: 0.9 });
+  const pointer: Pointer = { x: 0, y: 0, vx: 0, vy: 0, active: false, scrolling: false };
   let last = { x: 0, y: 0, time: 0 };
+  let mouseNx = 0;
+  let camNx = 0;
+  let touching = false;
+  let touchVertical = false;
+  let touchOrigin = { x: 0, y: 0 };
+  let userScrolled = false;
+  let settleIdle = 0;
+
   const move = (x: number, y: number) => {
     const now = performance.now();
     const dt = Math.max(16, now - last.time) / 1000;
@@ -130,10 +138,54 @@ function start() {
     Object.assign(pointer, { x, y, active: true });
     last = { x, y, time: now };
   };
-  addEventListener('pointermove', (e) => e.pointerType === 'mouse' && move(e.clientX, e.clientY));
-  addEventListener('touchstart', (e) => move(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
-  addEventListener('touchmove', (e) => move(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
-  addEventListener('touchend', () => (pointer.active = false), { passive: true });
+  addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    mouseNx = e.clientX / innerWidth - 0.5;
+    move(e.clientX, e.clientY);
+  });
+  document.documentElement.addEventListener('pointerleave', () => {
+    mouseNx = 0;
+    pointer.active = false;
+  });
+  addEventListener('wheel', () => {
+    userScrolled = true;
+    settleIdle = 0;
+  }, { passive: true });
+  addEventListener('keydown', (e) => {
+    if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', ' ', 'Home', 'End'].includes(e.key)) {
+      userScrolled = true;
+      settleIdle = 0;
+    }
+  });
+  addEventListener('touchstart', (e) => {
+    const t = e.touches[0];
+    touching = true;
+    touchVertical = false;
+    settleIdle = 0;
+    touchOrigin = { x: t.clientX, y: t.clientY };
+    pointer.scrolling = false;
+    move(t.clientX, t.clientY);
+  }, { passive: true });
+  addEventListener('touchmove', (e) => {
+    const t = e.touches[0];
+    const adx = Math.abs(t.clientX - touchOrigin.x);
+    const ady = Math.abs(t.clientY - touchOrigin.y);
+    if (ady > 10 && ady >= adx * 0.9) {
+      touchVertical = true;
+      userScrolled = true;
+      settleIdle = 0;
+    }
+    pointer.scrolling = touchVertical;
+    move(t.clientX, t.clientY);
+  }, { passive: true });
+  const endTouch = () => {
+    touching = false;
+    touchVertical = false;
+    pointer.active = false;
+    pointer.scrolling = false;
+  };
+  addEventListener('touchend', endTouch, { passive: true });
+  addEventListener('touchcancel', endTouch, { passive: true });
 
   const stepButtons: HTMLButtonElement[] = [];
   SCENES.forEach((s, i) => {
@@ -143,7 +195,9 @@ function start() {
     btn.setAttribute('aria-label', `Cảnh ${i + 1}: ${s.title}`);
     btn.title = `${i + 1}. ${s.title}`;
     btn.addEventListener('click', () => {
-      lenis.scrollTo(sceneTargetP(i) * lenis.limit, { duration: calm ? 0 : 1.1 });
+      userScrolled = false;
+      settleIdle = 0;
+      lenis.scrollTo(sceneTargetP(i) * lenis.limit, { duration: calm ? 0 : 1.0 });
     });
     journey.appendChild(btn);
     stepButtons.push(btn);
@@ -202,9 +256,36 @@ function start() {
     const dt = Math.min(0.05, (now - previous) / 1000);
     previous = now;
     const p = lenis.limit > 0 ? Math.min(1, Math.max(0, lenis.scroll / lenis.limit)) : 0;
+    const dp = Math.abs(p - previousP);
+    const scrollMoving = Math.abs(lenis.velocity) > 0.08 || dp > 0.00015;
+    pointer.scrolling = touchVertical || scrollMoving;
     frame = frameAt(p);
-    const nx = pointer.active ? pointer.x / innerWidth - 0.5 : 0;
-    const camNx = calm ? 0 : nx;
+    // Chỉ lia camera nhẹ theo chuột trên máy tính và làm mượt để không giật khi chạm/nhấc tay trên điện thoại.
+    const targetNx = calm ? 0 : mouseNx;
+    camNx += (targetNx - camNx) * Math.min(1, dt * 6);
+    if (Math.abs(camNx) < 0.0005 && targetNx === 0) camNx = 0;
+
+    // Thả tay mà dừng lỡ cỡ giữa đoạn chuyển cảnh: tự hút êm vào cảnh gần nhất (không tranh tay người dùng).
+    if (!calm && userScrolled && !touching && !document.querySelector('dialog[open]')) {
+      if (scrollMoving) {
+        settleIdle = 0;
+      } else {
+        settleIdle += dt;
+        if (settleIdle >= 0.22) {
+          userScrolled = false;
+          settleIdle = 0;
+          if (frame.kind === 'move') {
+            const target = frame.t < 0.5 ? frame.a : frame.b;
+            lenis.scrollTo(sceneTargetP(target) * lenis.limit, { duration: 0.45 });
+          } else if (frame.kind === 'intro' && frame.t > 0.58) {
+            lenis.scrollTo(sceneTargetP(0) * lenis.limit, { duration: 0.45 });
+          } else if (frame.kind === 'outro' && frame.t > 0.25 && frame.t < 0.9) {
+            lenis.scrollTo((frame.t >= 0.5 ? 1 : sceneTargetP(SCENES.length - 1)) * lenis.limit, { duration: 0.45 });
+          }
+        }
+      }
+    }
+
     if (frame.kind === 'move' && frame.a === 4) stage.setBloom(effects.lanternUV());
     stage.render(frame, p, camNx, calm);
     effects.draw(frame, p, pointer, now / 1000, dt, calm, (sceneIdx, u, v, layer) => stage.project(sceneIdx, u, v, p, camNx, calm, layer));
@@ -309,6 +390,8 @@ function start() {
   $('letter-close').addEventListener('click', () => letter.close());
   closeOnBackdrop(letter);
   $('replay').addEventListener('click', () => {
+    userScrolled = false;
+    settleIdle = 0;
     letter.close();
     lenis.start();
     lenis.scrollTo(0, { duration: 2.5 });

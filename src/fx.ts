@@ -12,7 +12,7 @@ import { drawCell, startSheets } from './sheet2d';
 import { SoundEngine } from './sound';
 import { LANTERN_WISHES, SCENES, moveP, sceneLocal, type Frame } from './story';
 
-export interface Pointer { x: number; y: number; vx: number; vy: number; active: boolean }
+export interface Pointer { x: number; y: number; vx: number; vy: number; active: boolean; scrolling?: boolean }
 export type ProjectFn = (scene: number, u: number, v: number, layer?: LayerName) => { x: number; y: number; scale: number };
 
 /** Các vật nằm trong sân khấu 3D (actors.ts): lớp hiệu ứng chỉ hỏi vị trí và báo chạm. */
@@ -478,14 +478,12 @@ export class Effects {
     if (scene === 0 && hitLetter && !hitCat) {
       const first = !this.interacted[0];
       this.interacted[0] = true;
-      this.catHappy = 1;
       this.sound.bell();
       this.emit(this.letterPos.x, this.letterPos.y - 24, 'text', first ? `✦ ${SCENES[0].keepsake!.name}` : 'meo~');
       this.burst(this.letterPos.x, this.letterPos.y, 'spark', 7);
     } else if (scene === 1 && !hitCat) {
       const first = !this.interacted[1];
       this.interacted[1] = true;
-      this.catHappy = 0.85;
       this.sound.snowShake();
       if (first) this.sound.bell(0.75);
       const fx = this.letterPos.visible ? this.letterPos.x : x;
@@ -495,7 +493,6 @@ export class Effects {
     } else if (scene === 2) {
       const first = !this.interacted[2];
       this.interacted[2] = true;
-      this.catHappy = 0.85;
       this.sound.firefly();
       for (let i = 0; i < 9; i++) {
         const ang = (Math.PI * 2 * i) / 9 + Math.random() * 0.4;
@@ -516,7 +513,6 @@ export class Effects {
       const first = !this.interacted[3];
       this.interacted[3] = true;
       this.auroraTarget = 1;
-      this.catHappy = 0.75;
       this.sound.aurora();
       if (first) this.emit(x, Math.min(y, this.h * 0.45), 'text', `✦ ${SCENES[3].keepsake!.name}`);
       this.burst(x, Math.min(y, this.h * 0.45), 'spark', 9);
@@ -536,7 +532,6 @@ export class Effects {
         }
       });
       if (litIdx >= 0) {
-        this.catHappy = 1;
         this.sound.lantern(litIdx, this.allLit);
         if (this.allLit) {
           this.interacted[4] = true;
@@ -545,7 +540,6 @@ export class Effects {
       }
     } else if (scene === 5 && hitLetter && !hitCat) {
       this.interacted[5] = true;
-      this.catHappy = 1;
       this.sound.bell(0.8);
       this.emit(this.letterPos.x, this.letterPos.y - 24, 'text', 'gừ~');
       this.burst(this.letterPos.x, this.letterPos.y, 'heart', 5);
@@ -554,7 +548,6 @@ export class Effects {
       const hearth = this.hearthAt();
       if (Math.hypot(x - hearth.x, y - hearth.y + hearth.h * 0.4) < hearth.h * 0.95) {
         this.interacted[6] = true;
-        this.catHappy = 1;
         this.hearthBoost = 1;
         this.sound.hearth();
         this.emit(hearth.x, hearth.y - 54, 'text', 'Lò sưởi bùng ấm quá~');
@@ -755,12 +748,13 @@ export class Effects {
     this.letterPos.visible = false;
     this._hovering = false;
 
-    const pointerSpeed = pointer.active ? Math.hypot(pointer.vx, pointer.vy) : 0;
+    const canTouch = pointer.active && !pointer.scrolling;
+    const pointerSpeed = canTouch ? Math.hypot(pointer.vx, pointer.vy) : 0;
 
     if (inside > 0.5) {
-      // 1. Vuốt ve mèo Bông (mọi cảnh)
+      // 1. Vuốt ve mèo Bông (mọi cảnh — bỏ qua khi đang vuốt cuộn dọc trên điện thoại)
       const cb = this.cat.bounds;
-      const overCat = pointer.active && Math.hypot(pointer.x - cb.x, pointer.y - cb.y) < cb.r * 1.25;
+      const overCat = canTouch && Math.hypot(pointer.x - cb.x, pointer.y - cb.y) < cb.r * 1.2;
       this.catHover += ((overCat ? 1 : 0) - this.catHover) * Math.min(1, dt * 8);
       if (overCat) {
         this._hovering = true;
@@ -788,7 +782,7 @@ export class Effects {
         }
         pr.anim = Math.max(0, pr.anim - dt * 1.3);
         const pt = this.propScreen(pr);
-        const over = pointer.active && Math.hypot(pointer.x - pt.x, pointer.y - pt.cy) < pt.r;
+        const over = canTouch && Math.hypot(pointer.x - pt.x, pointer.y - pt.cy) < pt.r;
         if (pr.kind === 'actor') this.actors.hoverActor(pr.id, over);
         pr.hover += ((over ? 1 : 0) - pr.hover) * Math.min(1, dt * 8);
         if (over) {
@@ -801,7 +795,7 @@ export class Effects {
       }
 
       // 3. Chim cổ đỏ
-      if ((scene === 0 || scene === 1 || scene === 5) && pointer.active) {
+      if ((scene === 0 || scene === 1 || scene === 5) && canTouch) {
         const overRobin = Math.hypot(pointer.x - this.robin.x, pointer.y - this.robin.y) < 58;
         if (overRobin) {
           this._hovering = true;
@@ -810,7 +804,7 @@ export class Effects {
       }
 
       // 4. Đom đóm (Cảnh 3)
-      if (scene === 2 && pointer.active && pointerSpeed > 80 && this.swarm.length < 28 && Math.random() < dt * 10) {
+      if (scene === 2 && canTouch && pointerSpeed > 80 && this.swarm.length < 28 && Math.random() < dt * 10) {
         this.swarm.push({
           x: pointer.x + (Math.random() - 0.5) * 30,
           y: pointer.y + (Math.random() - 0.5) * 30,
@@ -827,7 +821,7 @@ export class Effects {
       }
 
       // 5. Cực quang (Cảnh 4)
-      if (scene === 3 && pointer.active && pointer.y < this.h * 0.48) {
+      if (scene === 3 && canTouch && pointer.y < this.h * 0.48) {
         this._hovering = true;
         if (pointerSpeed > 180) {
           if (!this.interacted[3]) {
@@ -840,7 +834,7 @@ export class Effects {
       }
 
       // 6. Đèn lồng (Cảnh 5)
-      if (scene === 4 && pointer.active) {
+      if (scene === 4 && canTouch) {
         this.lanternSpots().forEach((s, i) => {
           const over = Math.hypot(pointer.x - s.x, pointer.y - s.y) < s.r * 2.1;
           this.lanternHover[i] += ((over ? 1 : 0) - this.lanternHover[i]) * Math.min(1, dt * 8);
@@ -856,7 +850,7 @@ export class Effects {
       // 7. Lò sưởi (Cảnh 7)
       if (scene === 6) {
         const hearth = this.hearthAt();
-        const overHearth = pointer.active && Math.hypot(pointer.x - hearth.x, pointer.y - hearth.y + hearth.h * 0.4) < hearth.h * 0.9;
+        const overHearth = canTouch && Math.hypot(pointer.x - hearth.x, pointer.y - hearth.y + hearth.h * 0.4) < hearth.h * 0.9;
         this.hearthHover += ((overHearth ? 1 : 0) - this.hearthHover) * Math.min(1, dt * 6);
         if (overHearth) {
           this._hovering = true;
@@ -1222,6 +1216,7 @@ export class Effects {
       wake: this.catWake,
       tilt,
       calm,
+      motion: u * 1000,
       t,
       dt,
     });
