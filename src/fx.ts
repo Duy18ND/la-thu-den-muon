@@ -56,7 +56,40 @@ export interface SceneProp {
   burstKind?: 'heart' | 'spark';
   anim: number;
   hover: number;
+  seen?: boolean;
 }
+
+/** Ngôi sao bốn cánh mời chạm giống cảnh 7 (style.css .spot::after), vẽ sẵn một lần lên canvas nhỏ để giữ 60fps. */
+const STAR_SPRITE: HTMLCanvasElement = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  if (!g) return c;
+  const glow = g.createRadialGradient(32, 32, 3, 32, 32, 28);
+  glow.addColorStop(0, 'rgba(255, 224, 128, 0.85)');
+  glow.addColorStop(0.55, 'rgba(255, 214, 110, 0.28)');
+  glow.addColorStop(1, 'rgba(255, 214, 110, 0)');
+  g.fillStyle = glow;
+  g.fillRect(0, 0, 64, 64);
+
+  g.save();
+  g.translate(32, 32);
+  g.beginPath();
+  g.moveTo(0, -18);
+  g.bezierCurveTo(1.8, -6.9, 6.9, -1.8, 18, 0);
+  g.bezierCurveTo(6.9, 1.8, 1.8, 6.9, 0, 18);
+  g.bezierCurveTo(-1.8, 6.9, -6.9, 1.8, -18, 0);
+  g.bezierCurveTo(-6.9, -1.8, -1.8, -6.9, 0, -18);
+  g.closePath();
+  g.fillStyle = '#fff4c2';
+  g.strokeStyle = '#a8672a';
+  g.lineWidth = 2.1;
+  g.lineJoin = 'round';
+  g.fill();
+  g.stroke();
+  g.restore();
+  return c;
+})();
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * clamp(t, 0, 1);
@@ -142,6 +175,7 @@ export class Effects {
   private auroraTarget = 0.42;
   private letterPos = { x: 0, y: 0, visible: false };
   private robin: RobinState = { x: 0, y: 0, vx: 0, vy: 0, dir: -1, flying: 0, branchIdx: 1, branchS: 0.58 };
+  private robinSeen = new Set<number>();
   private _hovering = false;
   private calmNow = false;
   private lastProject: ProjectFn = (_s, u, v) => ({ x: u * this.w, y: v * this.h, scale: 1 });
@@ -204,11 +238,12 @@ export class Effects {
     this.leaves = Array.from({ length: small ? 12 : 22 }, (_, i) => ({
       ...flake(), r: 6 + r() * 6, a: r() * 6.3, spin: (r() - 0.5) * 2, color: ['#2f6b47', '#3f8257', '#8a5a2b'][i % 3],
     }));
-    const len = Math.min(w, h) * (small ? 0.5 : 0.46);
+    // Cành thông viền gọn hai góc trên để không đè lên lời kể giữa trời.
+    const len = Math.min(w, h) * (small ? 0.34 : 0.31);
     this.branches = [
-      { x: -12, y: h * 0.07, dir: 1, angle: 0.28, len, bend: 0, vel: 0, seed: 7 },
-      { x: w + 12, y: h * 0.13, dir: -1, angle: 0.34, len: len * 0.86, bend: 0, vel: 0, seed: 9 },
-      { x: -12, y: h * 0.96, dir: 1, angle: -0.22, len: len * 0.6, bend: 0, vel: 0, seed: 11 },
+      { x: -12, y: h * 0.045, dir: 1, angle: 0.24, len, bend: 0, vel: 0, seed: 7 },
+      { x: w + 12, y: h * 0.085, dir: -1, angle: 0.3, len: len * 0.85, bend: 0, vel: 0, seed: 9 },
+      { x: -12, y: h * 0.96, dir: 1, angle: -0.22, len: len * 0.65, bend: 0, vel: 0, seed: 11 },
     ];
     this.resetRobin(Math.max(0, this.lastScene));
   }
@@ -315,6 +350,7 @@ export class Effects {
   private triggerProp(p: SceneProp) {
     const pt = this.propScreen(p);
     p.anim = 1;
+    p.seen = true;
     if (p.scene === 6) this.interacted[6] = true;
     this.playPropSound(p);
     this.emit(pt.x, pt.top, 'text', p.label);
@@ -436,6 +472,7 @@ export class Effects {
 
   private wakeRobin() {
     if (this.robin.flying > 0.35) return;
+    if (this.lastScene >= 0) this.robinSeen.add(this.lastScene);
     this.robin.flying = 2.6;
     const goRight = this.robin.x < this.w * 0.5;
     this.robin.dir = goRight ? 1 : -1;
@@ -976,12 +1013,30 @@ export class Effects {
     g.restore();
   }
 
+  /** Vẽ ngôi sao bốn cánh mời chạm giống phòng kỷ niệm cảnh 7; tự ẩn trong chế độ ?thu-thach. */
+  private drawInviteStar(x: number, y: number, t: number, calm: boolean, phase = 0, size = 34) {
+    if (document.body.classList.contains('thu-thach')) return;
+    const wave = calm ? 0.85 : 0.5 + 0.5 * Math.sin((t * Math.PI * 2) / 2.6 + phase);
+    const scale = calm ? 0.92 : 0.62 + wave * 0.38;
+    const alpha = calm ? 0.92 : 0.48 + wave * 0.52;
+    const drawSize = size * scale;
+    const g = this.g;
+    g.save();
+    g.globalAlpha *= alpha;
+    g.drawImage(STAR_SPRITE, x - drawSize / 2, y - drawSize / 2, drawSize, drawSize);
+    g.restore();
+  }
+
   /** Vẽ vật thể bám tranh nền (người tuyết, chuông treo, điểm sáng tương tác lên quà/tất gốc). */
   private drawSceneProps(scene: number, t: number, calm: boolean) {
     const g = this.g;
-    for (const p of this.props) {
-      if (p.scene !== scene || p.kind === 'actor') continue;
+    this.props.forEach((p, idx) => {
+      if (p.scene !== scene) return;
       const pt = this.propScreen(p);
+      if (p.kind === 'actor') {
+        if (!p.seen && pt.r > 0) this.drawInviteStar(pt.x, pt.cy, t, calm, idx * 1.3, 36);
+        return;
+      }
       const sc = pt.scale;
       const h = p.size * sc;
 
@@ -995,7 +1050,8 @@ export class Effects {
         glow.addColorStop(1, 'rgba(255,230,156,0)');
         g.fillStyle = glow;
         g.fillRect(pt.x - rad, pt.y - rad, rad * 2, rad * 2);
-        continue;
+        if (!p.seen) this.drawInviteStar(pt.x, pt.y, t, calm, idx * 1.3, 34);
+        return;
       }
 
       g.save();
@@ -1029,7 +1085,8 @@ export class Effects {
         }
       }
       g.restore();
-    }
+      if (!p.seen) this.drawInviteStar(pt.x, pt.y, t, calm, idx * 1.3, 34);
+    });
   }
 
   /**
@@ -1180,11 +1237,13 @@ export class Effects {
       const lp = this.lastProject(scene, this.mapU(scene, restingLetter.u), restingLetter.v);
       const ly = Math.min(lp.y, this.h - 58);
       this.drawRestingLetter(lp.x, ly - 5, t, scale, restingLetter.shimmer, Boolean(restingLetter.openPrompt));
+      if (scene === 0 && !this.interacted[0]) this.drawInviteStar(lp.x, ly - 10, t, calm, 0.5, 34);
     }
     if (flyingLetter) {
       // Đang bay xuyên đường cắt thì không mờ theo cả lớp hiệu ứng: lá thư phải liền một nét từ cảnh 1 sang cảnh 2.
       if (this.crossing >= 0) this.g.globalAlpha = 1;
       this.drawFlyingLetter(flyingLetter.fx, flyingLetter.y, flyingLetter.u, t, scale);
+      if (scene === 1 && !this.interacted[1]) this.drawInviteStar(flyingLetter.fx * this.w, flyingLetter.y, t, calm, 0.7, 34);
     }
 
     if (scene === 2 && this.swarm.length > 0) {
@@ -1220,6 +1279,10 @@ export class Effects {
       t,
       dt,
     });
+
+    if ((scene === 0 && !this.interacted[0] && !restingLetter) || (scene === 5 && !this.interacted[5])) {
+      this.drawInviteStar(this.cat.bounds.x, this.cat.bounds.y, t, calm, 2.1, 34);
+    }
 
     if (stepped && !calm && scene < 6) {
       this.pawFlip *= -1;
@@ -1296,6 +1359,9 @@ export class Effects {
       g.stroke();
     }
     g.restore();
+    if (rb.flying <= 0 && this.lastScene >= 0 && !this.robinSeen.has(this.lastScene)) {
+      this.drawInviteStar(rb.x, rb.y - 6, t, calm, 1.8, 26);
+    }
   }
 
   /** Lửa đặt đúng lên đống củi trong tranh, cộng ánh lửa hắt ra sàn. */
@@ -1760,6 +1826,7 @@ export class Effects {
         g.fill();
         g.shadowBlur = 0;
       }
+      if (!this.lit[i]) this.drawInviteStar(0, bodyY, t, calm, i * 1.1, 30);
       g.restore();
     });
   }

@@ -134,12 +134,14 @@ export class Cat {
   /** Trả về true mỗi khi Bông vừa bước thêm một nhịp chân (để in dấu chân lên tuyết). */
   draw(g: G, o: CatPose): boolean {
     const track = o.motion ?? o.x;
-    let dx = this.lastTrack === null ? 0 : track - this.lastTrack;
+    const fresh = this.lastTrack === null;
+    let dx = fresh ? 0 : track - this.lastTrack!;
     this.lastTrack = track;
-    if (Math.abs(dx) > 75) {
+    if (fresh || Math.abs(dx) > 75) {
       dx = 0;
       this.idle = 9;
       this.stepDist = 0;
+      this.facing = o.forward;
     }
     const moving = Math.abs(dx) > 0.45;
     this.idle = moving ? 0 : this.idle + o.dt;
@@ -163,8 +165,13 @@ export class Cat {
 
     const pose: CatAction = o.action === 'walk' && this.idle > 0.15 ? 'sit' : o.action;
 
-    if (Math.abs(dx) > 0.7) this.facing = Math.sign(dx);
-    else this.facing = o.forward;
+    // Giữ hướng Bông vừa đi khi dừng lại (trượt lùi xong thì ngồi quay đúng hướng lùi, không giật quay ngược).
+    // Chỉ các dáng cố định hướng theo cảnh (rình/đặt thư/ngước/cuộn ngủ) mới quay về hướng mặc định của cảnh.
+    if (Math.abs(dx) > 0.7) {
+      this.facing = Math.sign(dx);
+    } else if (pose === 'crouch' || pose === 'drop' || pose === 'pounce' || pose === 'curl' || pose === 'lookup') {
+      this.facing = o.forward;
+    }
 
     const baseSprites = WALK.every(ready) && ready(RUN) && ready(SIT) && ready(CROUCH);
     const runHop = !o.calm && pose === 'run' ? Math.abs(Math.sin(this.phase * Math.PI * 2)) * 9 * o.scale * this.pace : 0;
