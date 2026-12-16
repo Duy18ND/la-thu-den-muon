@@ -75,16 +75,17 @@ function start() {
     soundBtn.textContent = muted ? '🔇' : '🔊';
     soundBtn.classList.toggle('muted', muted);
   });
-  const resize = () => {
+  const resize = (soft = false) => {
     envelope = paintEnvelope(innerWidth, innerHeight, gift.t);
     stage.setEnvelope(envelope.canvas, envelope.stampC, envelope.stampW);
     stage.resize(innerWidth, innerHeight);
-    effects.resize(innerWidth, innerHeight);
+    effects.resize(innerWidth, innerHeight, soft);
   };
   let lastWidth = innerWidth;
   let lastHeight = innerHeight;
   let leaving = false;
   let keep: number | null = null;
+  let barTimer = 0;
   /**
    * Xoay máy giữa dọc và ngang đổi bộ tranh (9:16 hay 16:9): tải lại trang, giữ nguyên chỗ đang xem.
    * Đang mở ảnh hay thư thì đợi đóng lại đã. Chỗ đang xem nằm trong history.state để link không bị thêm gì.
@@ -100,8 +101,17 @@ function start() {
   };
   document.addEventListener('close', swapArt, true); // sự kiện close không nổi bọt nên bắt ở pha capture
   addEventListener('resize', () => {
-    // Thanh địa chỉ điện thoại co giãn làm đổi chiều cao chút ít, bỏ qua để khỏi nháy.
-    if (innerWidth === lastWidth && Math.abs(innerHeight - lastHeight) < 130) return;
+    clearTimeout(barTimer);
+    // Thanh địa chỉ điện thoại co giãn làm đổi chiều cao chút ít: đợi nó đứng yên rồi chỉnh khung vẽ cho khớp,
+    // không thì hình bị kéo giãn và điểm chạm lệch. Giữ nguyên tuyết và chỗ đang cuộn để khỏi nháy.
+    if (innerWidth === lastWidth && Math.abs(innerHeight - lastHeight) < 130) {
+      barTimer = window.setTimeout(() => {
+        if (leaving || innerHeight === lastHeight) return;
+        lastHeight = innerHeight;
+        resize(true);
+      }, 150);
+      return;
+    }
     lastWidth = innerWidth;
     lastHeight = innerHeight;
     if (swapArt()) return;
@@ -122,8 +132,8 @@ function start() {
   let last = { x: 0, y: 0, time: 0 };
   let mouseNx = 0;
   let camNx = 0;
-  let touching = false;
-  let touchVertical = false;
+  /** Ngón tay đang làm gì: chưa rõ, cuộn trang, hay vuốt ve. Chốt một lần cho tới khi nhấc tay. */
+  let touchIntent: 'none' | 'scroll' | 'pet' = 'none';
   let touchOrigin = { x: 0, y: 0 };
   let userScrolled = false;
   let settleIdle = 0;
@@ -159,28 +169,27 @@ function start() {
   });
   addEventListener('touchstart', (e) => {
     const t = e.touches[0];
-    touching = true;
-    touchVertical = false;
+    // Tự hút vào cảnh chỉ dành cho lăn chuột và bàn phím; trên cảm ứng nó kéo mất vật đang định chạm.
+    userScrolled = false;
     settleIdle = 0;
+    touchIntent = e.touches.length > 1 ? 'scroll' : 'none';
     touchOrigin = { x: t.clientX, y: t.clientY };
-    pointer.scrolling = false;
-    move(t.clientX, t.clientY);
+    // Chưa tính là tương tác cho tới khi rõ hướng; chạm tại chỗ đã có sự kiện click lo.
+    Object.assign(pointer, { vx: 0, vy: 0, active: false, scrolling: false });
   }, { passive: true });
   addEventListener('touchmove', (e) => {
     const t = e.touches[0];
-    const adx = Math.abs(t.clientX - touchOrigin.x);
-    const ady = Math.abs(t.clientY - touchOrigin.y);
-    if (ady > 10 && ady >= adx * 0.9) {
-      touchVertical = true;
-      userScrolled = true;
-      settleIdle = 0;
+    if (touchIntent === 'none') {
+      const adx = Math.abs(t.clientX - touchOrigin.x);
+      const ady = Math.abs(t.clientY - touchOrigin.y);
+      if (Math.max(adx, ady) <= 10) return;
+      touchIntent = ady >= adx * 0.9 ? 'scroll' : 'pet';
     }
-    pointer.scrolling = touchVertical;
+    pointer.scrolling = touchIntent === 'scroll';
     move(t.clientX, t.clientY);
   }, { passive: true });
   const endTouch = () => {
-    touching = false;
-    touchVertical = false;
+    touchIntent = 'none';
     pointer.active = false;
     pointer.scrolling = false;
   };
@@ -258,15 +267,15 @@ function start() {
     const p = lenis.limit > 0 ? Math.min(1, Math.max(0, lenis.scroll / lenis.limit)) : 0;
     const dp = Math.abs(p - previousP);
     const scrollMoving = Math.abs(lenis.velocity) > 0.08 || dp > 0.00015;
-    pointer.scrolling = touchVertical || scrollMoving;
+    pointer.scrolling = touchIntent === 'scroll' || scrollMoving;
     frame = frameAt(p);
     // Chỉ lia camera nhẹ theo chuột trên máy tính và làm mượt để không giật khi chạm/nhấc tay trên điện thoại.
     const targetNx = calm ? 0 : mouseNx;
     camNx += (targetNx - camNx) * Math.min(1, dt * 6);
     if (Math.abs(camNx) < 0.0005 && targetNx === 0) camNx = 0;
 
-    // Thả tay mà dừng lỡ cỡ giữa đoạn chuyển cảnh: tự hút êm vào cảnh gần nhất (không tranh tay người dùng).
-    if (!calm && userScrolled && !touching && !document.querySelector('dialog[open]')) {
+    // Lăn chuột hay bấm phím mà dừng lỡ cỡ giữa đoạn chuyển cảnh: tự hút êm vào cảnh gần nhất.
+    if (!calm && userScrolled && !document.querySelector('dialog[open]')) {
       if (scrollMoving) {
         settleIdle = 0;
       } else {

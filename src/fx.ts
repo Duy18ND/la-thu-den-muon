@@ -222,7 +222,8 @@ export class Effects {
     }));
   }
 
-  resize(w: number, h: number) {
+  /** soft: chỉ chiều cao đổi chút ít (thanh địa chỉ điện thoại), giữ nguyên tuyết, lá và chim đang bay. */
+  resize(w: number, h: number, soft = false) {
     // Điện thoại (cạnh ngắn dưới 700) vẽ ở tỉ lệ 1,5 như cảnh 3D: ít hơn 44% điểm ảnh, nhìn vẫn nét.
     const small = Math.min(w, h) < 700;
     const dpr = Math.min(devicePixelRatio, small ? 1.5 : 2);
@@ -232,20 +233,25 @@ export class Effects {
     this.canvas.height = h * dpr;
     this.g.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.g.imageSmoothingQuality = 'high';
+    if (!soft) this.scatter(w, h, small);
+    // Cành thông viền gọn hai góc trên để không đè lên lời kể giữa trời.
+    const len = Math.min(w, h) * (small ? 0.34 : 0.31);
+    const sway = (i: number) => ({ bend: (soft && this.branches[i]?.bend) || 0, vel: (soft && this.branches[i]?.vel) || 0 });
+    this.branches = [
+      { x: -12, y: h * 0.045, dir: 1, angle: 0.24, len, ...sway(0), seed: 7 },
+      { x: w + 12, y: h * 0.085, dir: -1, angle: 0.3, len: len * 0.85, ...sway(1), seed: 9 },
+      { x: -12, y: h * 0.96, dir: 1, angle: -0.22, len: len * 0.65, ...sway(2), seed: 11 },
+    ];
+    if (!soft || !this.robin.flying) this.resetRobin(Math.max(0, this.lastScene));
+  }
+
+  private scatter(w: number, h: number, small: boolean) {
     const r = seeded(5);
     const flake = (): Flake => ({ x: r() * w, y: r() * h, r: 1 + r() * 2.6, vx: 0, vy: 0, fall: 18 + r() * 40 });
     this.snow = Array.from({ length: small ? 110 : 230 }, flake);
     this.leaves = Array.from({ length: small ? 12 : 22 }, (_, i) => ({
       ...flake(), r: 6 + r() * 6, a: r() * 6.3, spin: (r() - 0.5) * 2, color: ['#2f6b47', '#3f8257', '#8a5a2b'][i % 3],
     }));
-    // Cành thông viền gọn hai góc trên để không đè lên lời kể giữa trời.
-    const len = Math.min(w, h) * (small ? 0.34 : 0.31);
-    this.branches = [
-      { x: -12, y: h * 0.045, dir: 1, angle: 0.24, len, bend: 0, vel: 0, seed: 7 },
-      { x: w + 12, y: h * 0.085, dir: -1, angle: 0.3, len: len * 0.85, bend: 0, vel: 0, seed: 9 },
-      { x: -12, y: h * 0.96, dir: 1, angle: -0.22, len: len * 0.65, bend: 0, vel: 0, seed: 11 },
-    ];
-    this.resetRobin(Math.max(0, this.lastScene));
   }
 
   get hovering() {

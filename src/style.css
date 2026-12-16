@@ -1,5 +1,11 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; background: #16213a; color: #2f2723; font-family: "Segoe UI", system-ui, sans-serif; }
+/* Cảm ứng: chặn kéo xuống tải lại, bôi đen khi giữ lâu, chớp xanh và chạm đúp phóng to. Chữ trong hộp thoại vẫn chép được. */
+html { overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+dialog { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+#stage { touch-action: pan-y pinch-zoom; }
+button { touch-action: manipulation; }
 body.interactive { cursor: pointer; }
 canvas { position: fixed; inset: 0; width: 100vw; height: 100dvh; display: block; }
 #fx { pointer-events: none; }
