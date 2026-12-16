@@ -13,3 +13,4 @@
 - Một thời điểm chỉ một công cụ sửa mã. Xong việc thì chạy `npm run build`.
 - Việc cần làm: `docs/TASK_MODEL.md`. Prompt ảnh: `docs/PROMPT_FLOW_V2.md`.
 - `docs/SRS_*.docx` và `docs/Phan_Cong_Team.xlsx` là kế hoạch ban đầu, có chỗ khác bản đang chạy.
+- Không chạy `tools/process-art.mjs`: nó ghi đè ảnh cảnh 7 bằng bản phòng cũ và xuất lại ảnh đã bỏ.

@@ -29,27 +29,6 @@ for (const [name, width, opts] of jobs) {
   total += info.size;
   console.log(`${name}-m  ${info.width}x${info.height}  ${Math.round(info.size / 1024)} KB`);
 }
-// Cắt đôi lớp mid và near thành hai nửa trái/phải (46% mỗi mép) cho điện thoại chỉ tải phần cần.
-for (let n = 1; n <= 7; n++) {
-  for (const layer of ['mid', 'near']) {
-    const src = `${DIR}/s${n}-${layer}-m.webp`;
-    if (!existsSync(src)) continue;
-    const meta = await sharp(src).metadata();
-    const halfW = Math.round(meta.width * 0.46);
-    const halves = [
-      ['L', 0],
-      ['R', meta.width - halfW],
-    ];
-    for (const [side, left] of halves) {
-      const info = await sharp(src)
-        .extract({ left, top: 0, width: halfW, height: meta.height })
-        .webp({ quality: 74, alphaQuality: 86, effort: 6 })
-        .toFile(`${DIR}/s${n}-${layer}-${side}.webp`);
-      total += info.size;
-      console.log(`s${n}-${layer}-${side}  ${info.width}x${info.height}  ${Math.round(info.size / 1024)} KB`);
-    }
-  }
-}
 console.log(`Tổng ${(total / 1048576).toFixed(1)} MB`);
 
 // Hai sprite quá lớn so với cỡ vẽ thật trên màn hình: thu lại tại chỗ (chạy lại nhiều lần vẫn an toàn).

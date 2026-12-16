@@ -123,3 +123,10 @@ Mỗi model ghi cuối file: ngày, việc số mấy, file đã đổi, kết q
 
 - 16/12/2026: Claude Opus 5.5 (sửa lướt và chạm trên điện thoại, Việc 14). Đổi: `src/main.ts` (thanh địa chỉ co giãn thì sau 150 ms chỉnh lại khung vẽ, hết lệch điểm chạm; ngón tay đi quá 10px mới chốt là cuộn hay vuốt ve; tự hút vào cảnh chỉ còn cho chuột và bàn phím), `src/fx.ts` (`resize(..., soft)` giữ nguyên tuyết, lá, chim), `src/style.css` (chặn kéo xuống tải lại, bôi đen, chớp xanh, chạm đúp phóng to; chữ trong thư vẫn chép được). `npm run build` đạt.
   - So bản cũ và mới bằng Chromium giả lập cảm ứng: khung vẽ lệch 10% → 0; đặt tay chưa di chuyển đã tính là tương tác 20/30 → 0/30 điểm; trang tự trôi sau khi thả tay ~490px → 0. Chưa thử trên máy thật, chưa thử WebKit.
+
+- 16/12/2026: Claude Sonnet (thử bản sửa chạm trên WebKit giả lập, không đổi mã). `npm run build` đạt. 390×844, 360×640, 844×390: đủ 7 cảnh, mở được thư, khung vẽ khớp khi chiều cao đổi 80px, thả tay giữa chuyển cảnh không tự trôi, 0 lỗi. Vẫn chưa thử máy thật.
+
+- 16/12/2026: Chốt nơi đăng bản cuối là Netlify (đăng `dist/` từ máy, không qua GitHub). Đã tạo `work/photos/`, chờ danh sách người nhận và ảnh.
+
+- 16/12/2026: Claude Opus 5.5 (dọn file thừa, thử lần cuối). Xóa 35 ảnh mà mã không gọi tới (nửa trái/phải `-L` `-R`, 6 bảng hoạt ảnh, 5 đạo cụ), `docs/TOI_UU_DIEN_THOAI.md`, `docs/CLAUDE_RESUME.md`; `tools/make-phone-art.mjs` và `tools/anim-sheets.mjs` không xuất lại chúng nữa.
+  - Thử trên Chromium và WebKit, 5 kích thước, máy chủ trả 404 thật, link quà giả có 6 ảnh mã hóa: 7 cảnh, 9 vùng chạm, ảnh, thư, nhạc, link sai mã, sai khóa, `?calm`, `?thu-thach` đều đạt. Chưa thử máy thật.

@@ -14,16 +14,12 @@ const SHEETS = {
   'cat-idle': { source: 'anim-cat-idle', cols: 4, rows: 2, frames: 7, cell: 320 },
   'cat-walk': { source: 'anim-cat-walk', cols: 4, rows: 2, frames: 7, cell: 256 },
   'cat-react': { source: 'anim-cat-react', cols: 4, rows: 2, frames: 7, cell: 320 },
-  'cat-pounce': { source: 'anim-cat-pounce', cols: 4, rows: 2, frames: 7, cell: 256 },
   'cat-sleep': { source: 'anim-cat-sleep', cols: 4, rows: 2, frames: 7, cell: 256 },
   // Đạo cụ ngoài trời (Cảnh 1–6)
   letter: { source: 'anim-letter', cols: 4, rows: 2, frames: 7, cell: 256 },
-  'letter-open': { source: 'anim-letter-open', cols: 4, rows: 2, frames: 7, cell: 256, warm: true },
   snowman: { source: 'anim-snowman', cols: 4, rows: 2, frames: 7, cell: 384 },
   robin: { source: 'anim-robin', cols: 4, rows: 2, frames: 7, cell: 192 },
   bells: { source: 'anim-bells', cols: 4, rows: 2, frames: 7, cell: 256 },
-  gift: { source: 'anim-gift', cols: 4, rows: 2, frames: 7, cell: 256, warm: true },
-  mailbox: { source: 'anim-mailbox', cols: 4, rows: 2, frames: 7, cell: 288 },
   owl: { source: 'anim-owl', cols: 4, rows: 2, frames: 7, cell: 256 },
   // Phòng kỷ niệm (Cảnh 7)
   snowglobe: { source: 'anim-snowglobe', cols: 4, rows: 2, frames: 7, cell: 256 },
@@ -33,8 +29,6 @@ const SHEETS = {
   cocoa: { source: 'anim-cocoa', cols: 4, rows: 2, frames: 7, cell: 192 },
   gramophone: { source: 'anim-gramophone', cols: 4, rows: 2, frames: 7, cell: 256 },
   stocking: { source: 'anim-stocking', cols: 4, rows: 2, frames: 7, cell: 256 },
-  'tree-lights': { source: 'anim-tree-lights', cols: 4, rows: 2, frames: 7, cell: 384, warm: true },
-  bauble: { source: 'anim-bauble', cols: 4, rows: 2, frames: 7, cell: 288, warm: true },
   // Nền đen (dùng cộng sáng trong code, bỏ bước tách nền hồng)
   'star-topper': { source: 'anim-star-topper', cols: 4, rows: 2, frames: 7, cell: 256, black: true },
   'fx-sparkle': { source: 'fx-sparkle', cols: 4, rows: 2, frames: 7, cell: 160, black: true },
