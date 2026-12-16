@@ -111,3 +111,7 @@ Mỗi model ghi cuối file: ngày, việc số mấy, file đã đổi, kết q
 
 - 16/12/2026: Claude Opus (iPad nằm ngang). Đổi: src/room.ts (thêm cách sắp `snug`, dùng khi màn ngang hẹp hơn 1,6:1), src/actors.ts (`snug`), src/stage.ts (`stage.room` là nơi duy nhất chọn cách sắp phòng), src/fx.ts, src/memory.ts, src/intro.ts (Bông ngồi sau chữ tựa, tai không đè chữ). `npm run build` đạt.
   - Quả cầu tuyết dời về bệ lò sưởi bên trái, máy hát và rương dời vào trong. Đã mở đủ 12/12 trên 1024×768 và 1180×820, mở được ngôi sao bí mật trên 1024×768. Màn 16:9 và điện thoại giữ nguyên.
+
+- 16/12/2026: Claude Sonnet (đăng bản thử). Mới: .github/workflows/deploy.yml. Kho công khai https://github.com/Duy18ND/la-thu-den-muon ; đẩy lên `main` là tự build và đăng https://duy18nd.github.io/la-thu-den-muon/ . Đã mở trang thật bằng trình duyệt giả lập điện thoại và iPad, không lỗi tải.
+  - Bản này không có lời chúc và ảnh riêng (không lên Git). Bản quà thật đăng từ máy, không qua GitHub Actions; đừng in QR từ địa chỉ này.
+  - Mã QR để thử trên điện thoại: `work/qr-ban-thu.png`.
