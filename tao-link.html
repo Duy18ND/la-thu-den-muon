@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Tạo link quà Noel</title>
+    <link rel="icon" href="data:," />
+    <style>
+      body { margin: 0; padding: 1.5rem; background: #fbf3e0; color: #3a2b22; font-family: "Segoe UI", system-ui, sans-serif; }
+      main { max-width: 520px; margin: 0 auto; }
+      label { display: block; margin: 1rem 0 0.3rem; font-weight: 600; }
+      input, textarea { width: 100%; box-sizing: border-box; padding: 0.7rem; font: inherit; border: 1.5px solid #c4a878; border-radius: 10px; background: #fff; }
+      button, .btn { display: inline-block; margin: 1rem 0.5rem 0 0; padding: 0.75rem 1.4rem; font: 600 1rem "Segoe UI", sans-serif; border: 0; border-radius: 999px; background: #a83232; color: #fffaf0; cursor: pointer; text-decoration: none; }
+      .ghost { background: #7a6a55; }
+      output { display: block; margin-top: 1.2rem; }
+      output p { word-break: break-all; font-size: 0.85rem; margin: 0.4rem 0; }
+      output img { width: 240px; height: 240px; background: #fff; padding: 8px; border-radius: 8px; image-rendering: pixelated; }
+      small { color: #6d5d4a; }
+      code { background: #f0e4c8; padding: 0 0.25rem; border-radius: 4px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Tạo link quà Noel</h1>
+      <form id="form">
+        <label for="base">Địa chỉ trang đã đăng</label>
+        <input id="base" type="url" required placeholder="https://ten-ban.pages.dev/" />
+        <small>Mã QR chứa địa chỉ này. Nhập đúng địa chỉ thật trước khi in.</small>
+        <label for="name">Tên người nhận</label>
+        <input id="name" maxlength="30" required />
+        <label for="text">Lời chúc</label>
+        <textarea id="text" rows="5" maxlength="300" required></textarea>
+        <button>Tạo link và mã QR</button>
+      </form>
+      <output id="result"></output>
+      <p><small>Ai có link đều đọc được lời chúc, đừng viết điều riêng tư.</small></p>
+    </main>
+    <script type="module">
+      import QRCode from 'qrcode';
+      import { encodeGift } from './src/gift.ts';
+      const $ = (id) => document.getElementById(id);
+      const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+      const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) => ALPHABET[n % ALPHABET.length]).join('');
+      const slug = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'nguoi';
+      const lastBase = localStorage.getItem('qua-noel-base');
+      if (lastBase) $('base').value = lastBase;
+      const download = (name, href) => Object.assign(document.createElement('a'), { href, download: name, textContent: name });
+
+      $('form').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const t = $('name').value.trim();
+        const l = $('text').value.trim();
+        let root = $('base').value.trim();
+        root = root.endsWith('/') ? root : root + '/';
+        localStorage.setItem('qua-noel-base', root);
+        const id = newId();
+        const short = `${root}?f=${id}`;
+        const long = `${root}#g=${encodeGift({ t, l })}`;
+        const png = await QRCode.toDataURL(short, { errorCorrectionLevel: 'M', margin: 4, width: 600 });
+        const file = URL.createObjectURL(new Blob([JSON.stringify({ t, l })], { type: 'application/json' }));
+
+        const img = Object.assign(new Image(), { src: png, alt: `Mã QR của ${t}` });
+        const shortP = document.createElement('p');
+        shortP.append('Link ngắn: ', Object.assign(document.createElement('a'), { href: short, textContent: short, target: '_blank' }));
+        const steps = document.createElement('p');
+        steps.append('Để link ngắn chạy: tải file bên dưới, bỏ vào thư mục ', Object.assign(document.createElement('code'), { textContent: 'public/g/' }), ', chạy lại ', Object.assign(document.createElement('code'), { textContent: 'npm run build' }), ' rồi đăng lại. Làm nhiều người thì dùng ', Object.assign(document.createElement('code'), { textContent: 'node tools/make-gifts.mjs' }), '.');
+        const dl1 = download(`${id}.json`, file); dl1.className = 'btn';
+        const dl2 = download(`${slug(t)}-${id}.png`, png); dl2.className = 'btn ghost';
+        const copy = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Sao chép link ngắn', className: 'ghost' });
+        copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(short); copy.textContent = 'Đã sao chép'; } catch { copy.textContent = 'Hãy tự sao chép link'; } });
+        const longP = document.createElement('p');
+        longP.append('Link dài (chạy ngay, không cần file, nhưng mã QR dày hơn): ', Object.assign(document.createElement('a'), { href: long, textContent: long.length > 90 ? long.slice(0, 90) + '…' : long, target: '_blank' }));
+        $('result').replaceChildren(img, shortP, dl1, dl2, copy, steps, longP);
+      });
+    </script>
+  </body>
+</html>

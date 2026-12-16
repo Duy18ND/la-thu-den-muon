@@ -1,0 +1,10 @@
+node_modules/
+dist/
+work/
+.env
+*.blend1
+docs/asset/
+# Lời chúc riêng của từng người và mã QR: không đưa lên Git
+public/g/
+# Ảnh bạn bè đã mã hóa: chỉ đi cùng bản đăng, không lên Git
+public/photos/

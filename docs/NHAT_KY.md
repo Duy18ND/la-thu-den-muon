@@ -1,0 +1,113 @@
+# Nhật ký bàn giao
+
+Mỗi model ghi cuối file: ngày, việc số mấy, file đã đổi, kết quả `npm run build`, còn gì dở.
+
+- 15/12/2026: Claude dọn ảnh. 45 ảnh mới nằm trong `work/flow/` (xem `work/README.md`). Chưa sửa code. Việc kế tiếp: việc 2.
+
+- 15/12/2026: Claude (việc 2): chỉ đo, không sửa code. Báo cáo ở docs/TOI_UU_DIEN_THOAI.md. Chờ duyệt phương án A đến F.
+
+- 15/12/2026: Claude (việc 2 xong). Đổi: src/stage.ts (tải lần lượt, firstReady, initTexture), src/fx.ts (sprite lười, dpr 1,5, giảm tuyết), src/main.ts, index.html (preload), tools/make-phone-art.mjs (mới), public/assets/*-m.webp. `npm run build` đạt. Số đo ở docs/TOI_UU_DIEN_THOAI.md. Còn dở: ảnh dọc 9:16 chưa nối (việc 7), thử máy thật.
+
+- 15/12/2026: Claude Opus (việc 3 xong). Mới: src/anim.ts, src/actors.ts, src/edit.ts, tools/key.mjs (tách từ process-art), tools/anim-sheets.mjs, public/assets/anim/snowman.webp. Đổi: src/stage.ts, src/fx.ts, src/main.ts, AGENTS.md. `npm run build` đạt.
+  - Đã chuyển: người tuyết (cảnh 2) vào sân khấu; điểm chạm biển gỗ cảnh 2 sang `layer: 'mid'`.
+  - Còn lại cho việc 7: các điểm chạm nằm trên lớp giữa ở cảnh 1, 4, 5, 6 vẫn tính theo tranh nền, nên lệch trên màn dọc. Thêm `layer: 'mid'` rồi chỉnh bằng ?edit.
+  - Còn lại cho việc 5: con tem vẽ từ ảnh tĩnh nên chưa có vật trong sân khấu.
+  - Đừng chạy process-art.mjs khi chưa đổi phòng cảnh 7: nó sẽ xuất s7-near của phòng mới.
+
+- 15/12/2026: Claude Sonnet (việc 4 xong). Mới: tools/make-gifts.mjs, tools/gifts.example.json. Đổi: src/gift.ts (loadGift, link ngắn ?f=), src/main.ts (chờ lời chúc song song với phông chữ), tao-link.html (mã QR), .gitignore (public/g/), package.json (thêm devDependency qrcode), README.md. `npm run build` đạt.
+  - Đã thử: link ngắn, mã sai, mã không có, link dài cũ, chèn HTML (hiện thành chữ), mã QR giải ra đúng, QR thu nhỏ 180 px vẫn đọc được.
+  - Cần làm khi tặng (việc 15): chạy make-gifts với địa chỉ thật; bản đăng phải chứa thư mục g/.
+
+- 15/12/2026: Claude Sonnet (việc 5 xong). Mới: src/intro.ts (dấu bưu điện, Bông bước vào rồi nhảy vào tem, tuyết trong tem, vòng sáng khi chạm). Đổi: src/envelope.ts (envelopeLayout dùng chung), src/stage.ts (đường cong zoom cubic-bezier(0.65,0,0.35,1)), src/story.ts (INTRO 1,1 → 1,6), src/fx.ts (gọi drawIntro). `npm run build` đạt.
+  - Mốc theo tiến độ đoạn mở đầu t: dấu mực 0,04–0,16 · Bông đi 0,12–0,34 · rình 0,34–0,42 · nhảy 0,42–0,5 · zoom vào tem 0,5–1.
+  - Khác kế hoạch: zoom bắt đầu ở 0,5 chứ không phải 0,42 (để vị trí tem đứng yên lúc Bông nhảy); chưa có hiệu ứng chữ tiêu đề viết dần; "tem sống" là tuyết rơi trong ô tem chứ chưa dựng cảnh 3D thật trong tem.
+  - Chưa dùng ảnh intro-envelope và intro-stamps (đang ở work/flow). Phong thư và tem vẫn vẽ bằng canvas.
+  - Đã thử: ngang, dọc, lăn ngược (cùng hình), ?calm.
+
+- 15/12/2026: Claude Sonnet (việc 6 xong). Đổi: src/stage.ts (3 chế độ shader mới: fade, aurora, bloom; MOVE_EASE: mỗi lần chuyển một đường cong; setBloom), src/story.ts (TRANSITIONS: 4→5 'aurora', 5→6 'bloom'; moveP()), src/fx.ts (lá thư bay xuyên đường cắt 1→2, lanternUV), src/main.ts. `npm run build` đạt.
+  - 1→2: lá thư rời miệng Bông ở 0,2 của đoạn chuyển, bay vòng qua đỉnh y = 0,25 chiều cao rồi hạ đúng chỗ lá thư ở đầu cảnh 2 (không còn nhảy vị trí). Lá thư không bị mờ theo lớp hiệu ứng.
+  - 4→5: quét ngang, mép là dải cực quang xanh lục chuyển tím. 5→6: nở ra từ vị trí 5 đèn lồng, viền vàng.
+  - ?calm: mọi chuyển cảnh là mờ dần đơn giản. Mọi thứ là hàm của p, lăn ngược tua lại.
+  - Chưa làm: bản dọc của lá thư bay (dùng tỉ lệ màn nên chạy được nhưng chưa tinh chỉnh); đường cong 2→3 và 6→7 mới chỉ đổi số, hình giữ nguyên.
+
+- 15/12/2026: Gemini 4 Neon (việc 9a xong). Đổi: `tools/anim-sheets.mjs` (thêm đủ 26 bảng `anim-*` + `fx-*`, tuỳ chọn `black: true` bỏ tách nền cho ảnh nền đen và `warm: true` khử quầng hồng trên `tree-lights`, `gift`, `letter-open`, `bauble`), `tools/make-phone-art.mjs` (xuất đủ `s1..s7-scene-9x16-m.webp` 1080×1920 và cắt đôi `s1..s6-{mid,near}-{L,R}.webp` 46% mỗi mép). Không sửa `src/`, `package.json`, không chạy `tools/process-art.mjs` (`s7-near.webp` không bị xuất). `npm run build` đạt. Tổng `public/assets/`: **19,12 MB** (140 file, dưới ngưỡng 20 MB; riêng `anim/`: 1,64 MB).
+  - Bảng số đo `aspect`, `foot`, `body` cho việc 9b (`src/anim.ts`):
+    - `cat-idle`: 1136×640 · 93 KB · aspect `0.887` · foot `0.948` · body `0.837`
+    - `cat-walk`: 912×512 · 59 KB · aspect `0.891` · foot `0.827` · body `0.437`
+    - `cat-react`: 1136×640 · 87 KB · aspect `0.887` · foot `0.872` · body `0.365`
+    - `cat-pounce`: 912×512 · 56 KB · aspect `0.891` · foot `0.814` · body `0.365`
+    - `cat-sleep`: 912×512 · 53 KB · aspect `0.891` · foot `0.808` · body `0.390`
+    - `letter`: 912×512 · 50 KB · aspect `0.891` · foot `0.725` · body `0.430`
+    - `letter-open`: 912×512 · 42 KB · aspect `0.891` · foot `0.846` · body `0.426`
+    - `snowman`: 1364×768 · 106 KB · aspect `0.888` · foot `0.927` · body `0.740`
+    - `robin`: 684×384 · 36 KB · aspect `0.891` · foot `0.910` · body `0.565`
+    - `bells`: 912×512 · 90 KB · aspect `0.891` · foot `0.835` · body `0.725`
+    - `gift`: 912×512 · 56 KB · aspect `0.891` · foot `0.858` · body `0.480`
+    - `mailbox`: 1024×576 · 63 KB · aspect `0.889` · foot `0.882` · body `0.610`
+    - `owl`: 912×512 · 90 KB · aspect `0.891` · foot `0.906` · body `0.671`
+    - `snowglobe`: 912×512 · 77 KB · aspect `0.891` · foot `0.907` · body `0.783`
+    - `memory-trunk`: 1136×640 · 107 KB · aspect `0.887` · foot `0.895` · body `0.584`
+    - `polaroid-line`: 912×512 · 73 KB · aspect `0.891` · foot `0.737` · body `0.379`
+    - `cocoa`: 684×384 · 50 KB · aspect `0.891` · foot `0.898` · body `0.826`
+    - `gramophone`: 912×512 · 85 KB · aspect `0.891` · foot `0.959` · body `0.907`
+    - `stocking`: 912×512 · 54 KB · aspect `0.891` · foot `0.929` · body `0.847`
+    - `tree-lights`: 1364×768 · 201 KB · aspect `0.888` · foot `0.954` · body `0.903`
+    - `bauble`: 1024×576 · 65 KB · aspect `0.889` · foot `0.809` · body `0.809`
+    - `star-topper` [black]: 912×512 · 30 KB · aspect `0.891` · foot `0.910` · body `0.643`
+    - `fx-sparkle` [black]: 568×320 · 5 KB · aspect `0.887` · foot `0.624` · body `0.154`
+    - `fx-snowpuff` [black]: 684×384 · 16 KB · aspect `0.891` · foot `0.750` · body `0.390`
+    - `fx-steam` [black]: 684×384 · 8 KB · aspect `0.891` · foot `0.999` · body `0.461`
+    - `fx-confetti` [black]: 912×512 · 22 KB · aspect `0.891` · foot `0.703` · body `0.284`
+
+- 15/12/2026: Claude Sonnet (việc 7 xong). Đổi: tools/make-phone-art.mjs (xuất s1–s6-scene-9x16-m.webp, 1080×1920), src/stage.ts (điện thoại dọc nạp ảnh 9x16, bỏ lớp mid/near, camera lia hẹp 0,55), src/fx.ts (mỗi vật có toạ độ riêng `port`, mapU ×1,9 cho đường đi của Bông, editProps trả proxy), src/actors.ts (người tuyết có `port`), src/edit.ts, src/main.ts (xoay máy giữa dọc/ngang tự tải lại kèm ?p=tiến độ). `npm run build` đạt.
+  - Cảnh 7 vẫn dùng ảnh 16:9 cũ (phòng mới để việc 10). Điện thoại ngang vẫn dùng 16:9 -m.
+  - Đã thử 390×844, 360×640, 412×915, 844×390: không lỗi console, xoay máy giữ đúng tiến độ.
+  - Chưa làm: lá thư bay dọc chưa tinh chỉnh; nên xem trên máy thật.
+
+- 15/12/2026: Claude Sonnet (việc 9b xong). Mới: src/sheet2d.ts (vẽ một khung của bảng hoạt ảnh lên canvas 2D; chỉ tải bảng khi được vẽ lần đầu, sau khi cảnh 1 xong; bảng nền đen đổi độ sáng thành độ trong suốt). Đổi: src/anim.ts (thêm owl, robin, bells, cat-react, cat-idle, cat-walk, letter, fx-sparkle/snowpuff/steam/confetti; `feet` đường chân riêng từng khung, `black`; `clipFrame`), src/cat.ts (Bông dùng bảng mới: cat-walk khi bước, cat-idle khi ngồi, cat-react khi chạm; có phong thư thì đặt theo bảng `MOUTH`; thiếu bảng thì dùng ảnh cũ), src/fx.ts (chim cổ đỏ và chùm chuông dùng bảng; hiệu ứng khi chạm: hoa giấy ở hộp quà, lá thư bay ra từ hòm thư, tia sáng chạy lên cây thông chợ, hơi nóng ở quầy, bụi tuyết khi mèo đáp đất và khi lắc cành), src/actors.ts (cú tuyết `s3-owl`, tuỳ chọn `shadow`), src/stage.ts (sửa lỗi vật trong sân khấu bị ép gầy trên tranh dọc 9:16; người tuyết cũng được sửa), AGENTS.md. `npm run build` đạt.
+  - Phản ứng chạm của Bông: nhún, nhảy, đáp, rũ tuyết hai bên, kêu meo, ngồi cười (3 giây), chỉ khi Bông đang ngồi, nhìn lên hoặc đứng yên; đang đi hay rình thì vẫn dùng nhún cũ.
+  - Không gắn (cố ý): anim-gift, anim-mailbox, anim-tree-lights, anim-cocoa ở cảnh 1–6 vì các vật này đã vẽ sẵn trong tranh nền, đặt hình mới chồng lên sẽ bị đôi. Thay vào đó chạm vào vật thì có hiệu ứng (hoa giấy, lá thư, tia sáng). Các bảng đó dùng cho phòng kỷ niệm ở việc 10, cũng như cat-sleep, cat-pounce, letter-open, snowglobe, memory-trunk, polaroid-line, gramophone, stocking, bauble, star-topper.
+  - Chi phí tải thêm trên điện thoại khoảng 570 KB, tải sau khi cảnh 1 xong, từng bảng khi cần.
+  - Đã thử: ngang 1280×720 và dọc 390×844, chạm Bông (có thư trong miệng), chạm cú, chuông, hòm thư, hộp quà, cây thông; ?calm; không lỗi console.
+  - Chưa thử trên máy thật.
+
+- 15/12/2026: Gemini 4 Neon (việc 12 xong). Đổi: `src/sound.ts` (nhạc nền từ `assets/audio/music.mp3` tắt mặc định và tự đồng bộ nút `#sound-btn` sang `🔇`/`.muted` ngay khi nạp module; chỉ tải và phát nhạc sau lần bấm/chạm đầu tiên theo cơ chế mở khóa iOS Safari kể cả trạng thái `interrupted` của AudioContext; dừng cả nhạc nền, Web Audio `AudioContext` và hẹn giờ `musicBox` khi ẩn tab qua `visibilitychange`/`pagehide` và phát lại khi hiện tab qua `visibilitychange`/`pageshow`; tạm dừng nhạc nền khi hộp nhạc máy hát đĩa đang kêu), thêm `public/assets/audio/music.mp3` (bản `"We Wish you a Merry Christmas"` không lời piano + celesta + bộ dây + chuông của Kevin MacLeod, 118 BPM, 2:18, ISRC USUAN1100369, CC BY 3.0, 5,38 MB, SHA1 khớp nguồn Wikimedia Commons; đã ghi nguồn ở `README.md`). Không sửa file `src/*` nào khác hay `package.json`. `npm run build` đạt.
+  - Chưa thử trên iPhone thật (để việc 14).
+
+- 15/12/2026: Claude Opus (việc 10 xong). Mới: src/room.ts (vị trí vật và vùng chạm, ngang và dọc), src/memory.ts (nút chạm, một hộp thoại dùng chung, giấc mơ của Bông, đếm n/12, nhớ trong sessionStorage), src/photos.ts (giải mã ảnh bằng WebCrypto), tools/process-photos.mjs, tools/people.mjs, tools/room-art.mjs, tools/check-private.mjs (chạy trong `npm run build`). Đổi: src/stage.ts, src/fx.ts, src/cat.ts, src/anim.ts, src/actors.ts, src/sound.ts (hộp nhạc), src/gift.ts, src/main.ts, src/story.ts (lời cảnh 7), src/style.css, index.html, tools/make-gifts.mjs, tools/anim-sheets.mjs (đục ô ảnh của polaroid-line), tools/process-art.mjs, package.json, .gitignore.
+  - 12 kỷ niệm: 5 kỷ vật trên cây, dây ảnh, rương, quả cầu tuyết, máy hát, đôi tất, cốc cacao, Bông. Chưa có ảnh bạn bè thì dùng tranh chuyến đi của Bông.
+  - Sửa lỗi cũ: phong thư ở mở đầu và kết thúc không hiện (mã chuyển cảnh 6 rơi vào nhánh mờ dần trong shader, nay là ENVELOPE = 10); tranh dọc trong tem bị bẹp; trên máy xoay ngang thanh chọn cảnh che vùng chạm của Bông và tấm thiệp; mở thư bị cuộn sẵn xuống cuối.
+  - Đã thử: 390×844, 360×640 (?calm), 844×390, 1280×720, bấm đủ 12 vật, cuộn ngược; không lỗi console. Ảnh thử có EXIF và GPS: file ra không còn; đúng khóa thấy ảnh, thiếu khóa, khóa người khác, file bị tráo thì không thấy; khóa không gửi lên máy chủ; QR giải ra đúng link. check-private báo lỗi đúng trong kho Git thử.
+  - Giới hạn: máy tính bảng dựng đứng (rộng từ 700px) vẫn dùng tranh ngang nên vài vật ở mép nằm ngoài khung. Mở bằng địa chỉ http trong mạng Wi-Fi thì ảnh mã hóa không mở được (trình duyệt chỉ cho phép trên https và localhost).
+  - Chưa thử trên máy thật.
+
+- 16/12/2026: Claude Sonnet (việc 11 xong). Mới: src/secret.ts (mở đủ 12 kỷ niệm và thắp đủ 5 đèn lồng thì ngôi sao trên cây sáng, chạm mở tấm thiệp ẩn; nhớ đã thắp đèn trong sessionStorage), `?thu-thach` (giấu vệt sáng và bộ đếm). Đổi: src/main.ts, src/story.ts (SECRET), src/anim.ts (thêm bảng star-topper), src/style.css.
+  - Đã thử 390×844, 844×390, 1280×720, 360×640 (?calm&thu-thach): thắp đèn bằng chạm thật, chạm sao, đóng thiệp; không lỗi console. Chưa thử trên máy thật.
+
+- 16/12/2026: Claude Opus (việc 13 xong). Đổi: vite.config.ts, src/main.ts, src/memory.ts, src/secret.ts, src/gift.ts, src/photos.ts, src/fx.ts, src/story.ts, tools/check-private.mjs, tools/make-gifts.mjs, tools/process-photos.mjs. `npm run build` đạt, `npm audit` 0 lỗi.
+  - Riêng tư: `npm run dev` từng cho mọi máy cùng Wi-Fi đọc `work/` (ảnh gốc, khóa, lời chúc), nay trả 403. check-private canh thêm `dist/`, và dừng build khi lời chúc trỏ tới ảnh không còn. Không còn `innerHTML` nào trong mã.
+  - Xoay máy: từ lần xoay thứ hai trang không đổi bộ tranh và nhảy sai chỗ; nay tải lại đúng chỗ, không thêm `?p=` vào link. Đang mở ảnh hay thư thì đợi đóng lại mới đổi.
+  - Mạng: tải lời chúc và ảnh lỗi thì thử lại một lần. Link sao chép bỏ `?p=`. Tên có ký tự `$` hiện đúng. Bấm sao rồi cuộn đi thì tấm thiệp ẩn không bật lên ở cảnh khác.
+  - Công cụ: báo khi tên quá 30 ký tự, lời chúc quá 300 ký tự, quá 12 ảnh, hoặc còn file lời chúc của người đã bỏ khỏi danh sách.
+  - Nhạc: nén `music.mp3` từ 5,4 MB (320 kbps) còn 2,1 MB (128 kbps), bản gốc giữ ở `work/audio/`; thêm dòng ghi nguồn CC BY 3.0 ở cuối thư (index.html, src/style.css).
+  - Chưa thử trên máy thật.
+
+- 16/12/2026: Gemini 4 Neon (việc 14 — kiểm thử tự động trên 5 kích thước `390×844`, `360×640`, `820×1180`, `844×390`, `1440×800` + Playwright WebKit/iOS Safari; không sửa code). `npm run check` đạt, Vite dev trả 403 cho `/work/`, 0 lỗi console/JS/mạng trên cả 5 kích thước và WebKit.
+  - Đạt: toàn bộ 7 cảnh trên điện thoại dọc/ngang và máy tính, `?calm`, `?thu-thach`, `tao-link.html` + link ngắn `?f=` + chống XSS + `$1`, giải mã ảnh AES-GCM đúng/sai/thiếu khóa (cả Chromium và WebKit), 5 đèn lồng + 12/12 kỷ niệm mở sao bí mật, nhạc nền tắt mặc định và tải sau lần bấm loa, xoay máy khi đang mở hộp thoại chờ đóng mới tải lại.
+  - **Lỗi cần Claude sửa trước khi đăng (xếp từ nặng đến nhẹ):**
+    1. **[P0] iPad dọc `820×1180`**: `isPhonePortrait()` (`innerWidth < 700`) khiến iPad dọc nạp tranh ngang `16:9` → 4/9 vật Cảnh 7 (`tree`, `globe`, `gramophone`, `trunk` = 8/12 kỷ niệm) nằm ngoài màn hình, không bấm được; Cảnh 1/5 Bông đè lên hàng rào/giỏ thông. Nên đổi chọn bố cục dọc theo `innerHeight > innerWidth`.
+    2. **[P1] Xoay máy lần 2 (ngang → dọc) trên Chromium**: nhảy lùi từ Cảnh 4 (`Hồ băng`, `y=2667`) về Cảnh 2 (`Cầu gỗ`, `y=2667`) vì `src/main.ts` bật lại `history.scrollRestoration = 'auto'` trước khi `requestAnimationFrame(() => lenis.scrollTo(...))` chạy (và thiếu `force: true`). WebKit không bị.
+    3. **[P1] Màn mở đầu `#hint` đè chân mèo Bông** trên `390×844`, `360×640` (rớt chữ "Bông" sát mép) và chạm viền sọc đỏ-xanh đáy phong thư trên `844×390`.
+    4. **[P2] Nhỏ**: hộp thư `#letter` chưa có nút `×` góc trên / đóng khi bấm nền tối (phải cuộn mới thấy `Đóng` trên `360×640` và `844×390`); ký tự `✉` trong `"Mở thiệp ✉"` bị vẽ thành ô màu tím trên WebKit; đáy rương/máy hát chạm mép dưới `844×390`; nút `🔇` hơi mờ trên nền sáng và chạm góc tem ở `844×390`.
+  - Còn lại cho bạn (chưa tick `[x]` việc 14): sau khi sửa P0/P1 và đăng preview HTTPS, thử trên iPhone + Android thật trong Zalo và Messenger từ mã QR thật.
+
+- 16/12/2026: Claude Opus (sửa lỗi từ báo cáo việc 14). Đổi: src/stage.ts, src/main.ts, src/memory.ts, src/fx.ts, src/style.css, index.html, tools/make-phone-art.mjs; thêm `public/assets/s1..s7-scene-9x16.webp` (1530×2720, 387–756 KB, chỉ máy tính bảng dựng đứng tải). `npm run build` đạt.
+  - [P0] Tranh dọc chọn theo `innerHeight > innerWidth` (`isPortrait()`); mốc 700px chỉ còn quyết định bản nhẹ `-m`. Cảnh 7 trên màn dọc rộng kéo tranh lên (`FLOOR_V`) để rương và máy hát nằm trong khung. Đủ 9/9 vùng chạm trên 820×1180, 768×1024, 1024×1366.
+  - [P1] Xoay máy: giữ `scrollRestoration = 'manual'` tới 500 ms sau sự kiện load. Bản build bị nặng hơn máy chủ dev (nhảy tới cuối truyện ngay lần xoay đầu), nên từ nay thử xoay máy trên `dist`. Đã thử 4 lần xoay liên tiếp, CPU chậm 4–6 lần, mạng 3 Mbps, và tải lại trang: đều giữ đúng chỗ.
+  - [P1] `#hint` nằm bên phải Bông, cao hơn viền sọc, trên cả màn dọc và ngang.
+  - [P2] Thư có nút × luôn bám góc trên, chạm nền tối thì đóng (chạm lề trong của hộp thì không, áp dụng cả hộp kỷ niệm). Phong bì ở nhãn "Mở thiệp" vẽ bằng nét, không dùng emoji. Đã thử trên Chromium và WebKit.
+  - Lưu ý: Chạy lại tools/make-phone-art.mjs sẽ nén lại `props/branch`, `props/lantern-*` và `s7-scene-16x9-m`; lần này đã trả về bản cũ.
+  - Việc 14 chưa tick: còn thử trên iPhone và Android thật trong Zalo, Messenger.
+
+- 16/12/2026: Claude Opus (iPad nằm ngang). Đổi: src/room.ts (thêm cách sắp `snug`, dùng khi màn ngang hẹp hơn 1,6:1), src/actors.ts (`snug`), src/stage.ts (`stage.room` là nơi duy nhất chọn cách sắp phòng), src/fx.ts, src/memory.ts, src/intro.ts (Bông ngồi sau chữ tựa, tai không đè chữ). `npm run build` đạt.
+  - Quả cầu tuyết dời về bệ lò sưởi bên trái, máy hát và rương dời vào trong. Đã mở đủ 12/12 trên 1024×768 và 1180×820, mở được ngôi sao bí mật trên 1024×768. Màn 16:9 và điện thoại giữ nguyên.

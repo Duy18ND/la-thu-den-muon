@@ -1,0 +1,47 @@
+# Đẩy lên nhánh main là tự kiểm tra, build và đăng lên GitHub Pages.
+# Kho Git không có lời chúc (public/g) và ảnh bạn bè (public/photos), nên bản đăng từ đây là BẢN THỬ, không có quà riêng của từng người.
+name: Build và đăng bản thử
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # tools/check-private.mjs soát cả lịch sử Git
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build # kiểm tra riêng tư → kiểm kiểu → build
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

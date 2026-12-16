@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Lá Thư Đến Muộn</title>
+    <link rel="icon" href="data:," />
+    <!-- Ảnh cảnh 1 tải ngay song song với mã, không đợi phông chữ. Điện thoại (cạnh ngắn dưới 700) dùng bản -m. -->
+    <!-- Màn dựng đứng dùng tranh dọc, một lớp. Điều kiện phải khớp loadRealArt() trong src/stage.ts. -->
+    <link rel="preload" as="image" href="assets/s1-scene-9x16-m.webp" media="(max-width: 699px) and (orientation: portrait)" fetchpriority="high" />
+    <link rel="preload" as="image" href="assets/s1-scene-9x16.webp" media="(min-width: 700px) and (orientation: portrait)" fetchpriority="high" />
+    <link rel="preload" as="image" href="assets/s1-scene-16x9-m.webp" media="(max-height: 699px) and (orientation: landscape)" fetchpriority="high" />
+    <link rel="preload" as="image" href="assets/s1-mid-m.webp" media="(max-height: 699px) and (orientation: landscape)" />
+    <link rel="preload" as="image" href="assets/s1-near-m.webp" media="(max-height: 699px) and (orientation: landscape)" />
+    <link rel="preload" as="image" href="assets/s1-scene-16x9.webp" media="(min-height: 700px) and (orientation: landscape)" fetchpriority="high" />
+    <link rel="preload" as="image" href="assets/s1-mid.webp" media="(min-height: 700px) and (orientation: landscape)" />
+    <link rel="preload" as="image" href="assets/s1-near.webp" media="(min-height: 700px) and (orientation: landscape)" />
+  </head>
+  <body>
+    <canvas id="stage" aria-hidden="true"></canvas>
+    <canvas id="fx" aria-hidden="true"></canvas>
+    <header id="story-hud">
+      <p id="caption" aria-live="polite"></p>
+      <p id="prompt" aria-live="polite"></p>
+    </header>
+    <button id="sound-btn" type="button" aria-label="Bật hoặc tắt âm thanh" title="Bật/tắt âm thanh">🔊</button>
+    <nav id="journey" aria-label="Hành trình của mèo Bông"></nav>
+    <p id="hint">Lăn chuột hoặc vuốt lên để theo dấu chân mèo Bông</p>
+    <button id="open" type="button" hidden>Mở thư</button>
+    <dialog id="letter" aria-labelledby="letter-name" data-lenis-prevent>
+      <button id="letter-close" class="dialog-close" type="button" aria-label="Đóng">×</button>
+      <div class="letter-crest" id="letter-crest" aria-hidden="true"></div>
+      <h2 id="letter-name"></h2>
+      <p id="letter-text"></p>
+      <section class="keepsakes" aria-label="Những điều ấm áp gửi kèm">
+        <p class="keepsakes-title" id="keepsakes-title"></p>
+        <ul class="keepsakes-list" id="keepsakes-list"></ul>
+      </section>
+      <p class="letter-sign" id="letter-sign"></p>
+      <div class="actions">
+        <button id="replay" type="button">Xem lại</button>
+        <button id="share" type="button" class="ghost">Sao chép link</button>
+        <form method="dialog"><button class="ghost">Đóng</button></form>
+      </div>
+      <!-- Giấy phép CC BY 3.0 bắt buộc ghi nguồn ở nơi người nghe thấy được, đừng bỏ. -->
+      <p class="credit">Nhạc nền: “We Wish you a Merry Christmas” của Kevin MacLeod (incompetech.com), giấy phép <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0</a>, đã nén lại.</p>
+    </dialog>
+    <pre id="fallback" hidden></pre>
+    <div id="spacer"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
