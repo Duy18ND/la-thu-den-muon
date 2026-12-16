@@ -1,6 +1,6 @@
 // Danh sách người nhận (work/gifts.json), dùng chung cho process-photos.mjs và make-gifts.mjs.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { randomInt } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 
 export const SRC = 'work/gifts.json';
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'; // bỏ ký tự dễ nhầm: i l o 0 1
@@ -19,3 +19,17 @@ export function readPeople() {
   return people;
 }
 export const savePeople = (people) => writeFileSync(SRC, JSON.stringify(people, null, 2));
+
+/** Đảm bảo mỗi người đều có sẵn khóa (22 ký tự base64url) và mã album (16 ký tự), kể cả khi chưa có ảnh tĩnh. */
+export function ensureAlbum(person) {
+  let changed = false;
+  if (!person.key) {
+    person.key = randomBytes(16).toString('base64url');
+    changed = true;
+  }
+  if (!person.album) {
+    person.album = newId(16);
+    changed = true;
+  }
+  return changed;
+}

@@ -32,10 +32,16 @@ if (problems.length) {
   console.error(`DỪNG: dữ liệu riêng tư có thể bị lộ.\n- ${problems.join('\n- ')}`);
   process.exit(1);
 }
-// Chạy process-photos mà quên chạy lại make-gifts thì lời chúc trỏ tới ảnh đã bị thay: người nhận sẽ không thấy ảnh.
+// Chạy process-photos mà quên chạy lại make-gifts thì lời chúc có ảnh tĩnh trỏ tới file không còn: người nhận sẽ không thấy ảnh.
+const staticAlbums = new Set();
+if (existsSync('work/gifts.json')) {
+  for (const person of JSON.parse(readFileSync('work/gifts.json', 'utf8'))) {
+    if (person.album && person.files?.length) staticAlbums.add(person.album);
+  }
+}
 const broken = existsSync('public/g') ? readdirSync('public/g').filter((f) => {
   const { a } = JSON.parse(readFileSync(`public/g/${f}`, 'utf8'));
-  return a && !existsSync(`public/photos/${a}.bin`);
+  return a && staticAlbums.has(a) && !existsSync(`public/photos/${a}.bin`);
 }) : [];
 if (broken.length) {
   console.error(`DỪNG: ${broken.join(', ')} trỏ tới ảnh không còn. Chạy lại: node tools/make-gifts.mjs <địa chỉ trang>`);

@@ -10,7 +10,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createCipheriv, randomBytes } from 'node:crypto';
 import sharp from 'sharp';
-import { newId, readPeople, savePeople, slug } from './people.mjs';
+import { ensureAlbum, newId, readPeople, savePeople, slug } from './people.mjs';
 
 const IN = 'work/photos';
 const OUT = 'public/photos';
@@ -32,11 +32,13 @@ function seal(key, name, plain) {
 
 const folders = existsSync(IN) ? readdirSync(IN, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name) : [];
 const taken = new Map();
+let dirty = false;
 for (const person of people) {
+  if (ensureAlbum(person)) dirty = true;
   const want = person.folder ?? slug(person.name);
   const folder = folders.find((f) => f === want) ?? folders.find((f) => slug(f) === want);
   if (!folder) {
-    console.log(`${person.name}: không có thư mục ${IN}/${want}, ${person.album ? 'giữ ảnh đã mã hóa lần trước' : 'link sẽ không kèm ảnh'}`);
+    console.log(`${person.name}: không có thư mục ${IN}/${want}, ${person.files?.length ? 'giữ ảnh đã mã hóa lần trước' : 'đã cấp mã album trống (thêm ảnh trực tiếp trên web)'}`);
     continue;
   }
   if (taken.has(folder)) throw new Error(`"${person.name}" và "${taken.get(folder)}" cùng dùng thư mục ${folder}. Thêm "folder" khác nhau vào work/gifts.json để không lẫn ảnh.`);
@@ -48,7 +50,7 @@ for (const person of people) {
   if (usable.length > MAX_PHOTOS) console.warn(`  ${person.name}: chỉ lấy ${MAX_PHOTOS} ảnh đầu, bỏ ${usable.slice(MAX_PHOTOS).join(', ')}`);
   const heic = all.filter((f) => /\.hei[cf]$/i.test(f));
   if (heic.length) console.warn(`  ${person.name}: bỏ qua ${heic.join(', ')}. Ảnh HEIC của iPhone phải đổi sang JPG trước.`);
-  if (!files.length) { console.log(`${person.name}: thư mục ${folder} chưa có ảnh dùng được`); continue; }
+  if (!files.length) { console.log(`${person.name}: thư mục ${folder} chưa có ảnh dùng được, giữ mã album trống`); continue; }
 
   const notes = new Map();
   if (all.includes('ghi-chu.txt')) {
@@ -58,7 +60,6 @@ for (const person of people) {
     }
   }
 
-  person.key ??= randomBytes(16).toString('base64url');
   const key = Buffer.from(person.key, 'base64url');
   const old = person.files ?? [];
   const made = [];
@@ -76,15 +77,17 @@ for (const person of people) {
     made.push(name);
     photos.push({ f: name, w: info.width, h: info.height, c: (notes.get(file.toLowerCase()) ?? '').slice(0, 80) });
   }
-  const album = newId(16);
+  // Giữ nguyên mã album để không làm lệch bảng gift_albums trên Supabase hay QR đã in.
+  const album = person.album;
   seal(key, album, Buffer.from(JSON.stringify({ photos })));
   made.push(album);
-  person.album = album;
   person.files = made;
   savePeople(people); // ghi trước khi xóa file cũ: dừng giữa chừng cũng không mất khóa
-  for (const name of old) if (/^[a-z0-9]{16}$/.test(name)) rmSync(`${OUT}/${name}.bin`, { force: true });
+  dirty = false;
+  for (const name of old) if (name !== album && /^[a-z0-9]{16}$/.test(name)) rmSync(`${OUT}/${name}.bin`, { force: true });
   console.log(`${person.name}: ${photos.length} ảnh, ${Math.round(bytes / 1024)} KB`);
 }
+if (dirty) savePeople(people);
 
 // Không để sót file của người đã bị xóa khỏi danh sách.
 const known = new Set(people.flatMap((p) => p.files ?? []));

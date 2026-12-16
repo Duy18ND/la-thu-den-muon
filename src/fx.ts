@@ -652,7 +652,7 @@ export class Effects {
     return { x: pt.x, y: pt.y, h: fire.h * 720 * pt.scale };
   }
 
-  setLinePhoto(slot: number, photo: HTMLCanvasElement) {
+  setLinePhoto(slot: number, photo: HTMLCanvasElement | null) {
     this.linePhotos[slot] = photo;
   }
 

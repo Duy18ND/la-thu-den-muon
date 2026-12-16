@@ -11,8 +11,12 @@ export interface Keepsake {
   wish: string;
 }
 
+/** Kiểu xuất hiện của lời kể, xem src/caption.ts. */
+export type CaptionStyle = 'type' | 'wind' | 'glow' | 'mist' | 'pop' | 'ink' | 'card';
+
 export interface SceneInfo {
   title: string;
+  anim: CaptionStyle;
   caption: string;
   doneCaption?: string;
   prompt: string;
@@ -26,55 +30,62 @@ export const LANTERN_WISHES = ['Bình an', 'Sức khỏe', 'Tiếng cười', 'N
 export const SCENES: SceneInfo[] = [
   {
     title: 'Bưu điện',
-    caption: 'Đêm Noel bưu điện tắt đèn, chỉ còn lá thư gửi {ten} nằm quên trong tuyết.',
-    doneCaption: 'Bông ngậm lá thư lên đường, mang theo hơi ấm đầu tiên đến cho {ten}.',
+    anim: 'type',
+    caption: 'Đêm Noel, bưu điện tắt đèn. Một lá thư gửi {ten} nằm quên trong tuyết.',
+    doneCaption: 'Bông ngậm lấy lá thư. Đi thôi, mang hơi ấm đến cho {ten}!',
     prompt: 'Chạm Bông hoặc lá thư để lên đường',
     donePrompt: '✦ Chuông nhớ thương · Cuộn tiếp cùng Bông',
     keepsake: { id: 'bell', name: 'Chuông nhớ thương', wish: 'Không ai bị lãng quên trong đêm Giáng Sinh' },
   },
   {
     title: 'Cầu gỗ',
-    caption: 'Gió đông chợt nổi, cuốn lá thư bay vút qua cây cầu gỗ phủ tuyết.',
-    doneCaption: 'Gió dịu lại rồi — dẫu đường xa lạnh giá, lời chúc vẫn tìm đến {ten}.',
+    anim: 'wind',
+    caption: 'Gió nổi! Lá thư bay vút qua cầu, Bông phóng theo.',
+    doneCaption: 'Gió lặng rồi. Đường xa mấy, lời chúc vẫn tìm đến {ten}.',
     prompt: 'Chạm lá thư đang bay để cản gió',
     donePrompt: '✦ Ruy-băng bền bỉ · Bông sắp đuổi kịp',
     keepsake: { id: 'ribbon', name: 'Ruy-băng bền bỉ', wish: 'Vững vàng vượt qua những ngày gió lạnh' },
   },
   {
     title: 'Rừng thông',
-    caption: 'Bông vồ lại được lá thư, nhưng khu rừng thông đã tối mịt và lạnh buốt.',
-    doneCaption: 'Đom đóm tụ lại soi lối — mong {ten} luôn có ánh sáng nhỏ những ngày mỏi mệt.',
+    anim: 'glow',
+    caption: 'Rừng tối quá. Nhưng Bông không bỏ lá thư lại đâu.',
+    doneCaption: 'Đom đóm soi lối. Mong {ten} luôn có chút sáng bên mình.',
     prompt: 'Chạm quanh Bông để gọi đom đóm',
     donePrompt: '✦ Nhánh tầm gửi ấm · Lối rừng đã sáng',
     keepsake: { id: 'holly', name: 'Nhánh tầm gửi ấm', wish: 'Luôn có ánh sáng nhỏ bên cạnh lúc mệt mỏi' },
   },
   {
     title: 'Hồ băng',
-    caption: 'Bên hồ băng tĩnh lặng, Bông dừng chân ngước nhìn bầu trời đêm Giáng Sinh.',
-    doneCaption: 'Cực quang bừng sáng, gửi {ten} một năm cũ khép lại thật nhẹ nhàng.',
+    anim: 'mist',
+    caption: 'Hồ băng lặng im. Bông ngước lên, chờ trời sáng.',
+    doneCaption: 'Cực quang bừng lên. Mong năm cũ của {ten} khép lại thật nhẹ.',
     prompt: 'Chạm bầu trời để thắp cực quang',
     donePrompt: '✦ Ngôi sao bình an · Ánh sáng mở lối về làng',
     keepsake: { id: 'star', name: 'Ngôi sao bình an', wish: 'Khép năm cũ nhẹ nhàng, đón năm mới bình an' },
   },
   {
     title: 'Chợ Noel',
-    caption: 'Phố chợ đêm đã khuya vắng, Bông cần ánh đèn để nhận ra lối về nhà {ten}.',
-    doneCaption: 'Năm ngọn đèn cùng sáng — Giáng Sinh đẹp nhất là lúc sẻ chia hơi ấm.',
+    anim: 'pop',
+    caption: 'Chợ vãn rồi. Thắp đèn lên cho Bông tìm ra nhà {ten}.',
+    doneCaption: 'Năm đèn cùng sáng. Ấm nhất là lúc mình chia nhau hơi ấm.',
     prompt: 'Chạm thắp 5 đèn lồng nhỏ',
     donePrompt: '✦ Ngọn đèn sẻ chia · Nhà {ten} ở ngay phía trước',
     keepsake: { id: 'lantern', name: 'Ngọn đèn sẻ chia', wish: 'Bình an · Sức khỏe · Tiếng cười · Ngủ ngon · Yêu thương' },
   },
   {
     title: 'Thềm nhà',
-    caption: 'Cuối cùng cũng tới thềm nhà {ten}. Bông khẽ đặt lá thư ngay bậc cửa.',
-    doneCaption: 'Cánh cửa ấm sắp mở ra — cùng Bông bước vào nhà nhé {ten}.',
+    anim: 'ink',
+    caption: 'Tới nơi rồi. Bông đặt lá thư trước cửa nhà {ten}.',
+    doneCaption: 'Cửa sắp mở rồi. Vào nhà cùng Bông nhé, {ten}.',
     prompt: 'Chạm vuốt ve Bông trước khi vào nhà',
     donePrompt: 'Bông gừ gừ vui lắm · Cuộn tiếp vào phòng ấm',
   },
   {
     title: 'Phòng kỷ niệm',
-    caption: 'Bên lò sưởi ấm, Bông ngủ ngoan cạnh lá thư và những kỷ niệm gửi {ten}.',
-    doneCaption: 'Cứ thong thả ngắm căn phòng ấm, rồi mở tấm thiệp cạnh Bông nhé {ten}.',
+    anim: 'card',
+    caption: 'Lò sưởi ấm, Bông ngủ ngon. Phần còn lại là của {ten}.',
+    doneCaption: 'Cứ thong thả ngắm nhé. Tấm thiệp cạnh Bông đang chờ {ten}.',
     prompt: 'Chạm các vật quanh phòng (12 kỷ niệm)',
     donePrompt: 'Bấm tấm thiệp cạnh Bông để đọc thư',
   },

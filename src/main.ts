@@ -4,6 +4,7 @@ import '@fontsource/noto-serif/400-italic.css';
 import '@fontsource/noto-serif/600.css';
 import '@fontsource/noto-serif/700.css';
 import './style.css';
+import { showCaption } from './caption';
 import { paintEnvelope } from './envelope';
 import { Effects, startSprites, type Pointer } from './fx';
 import { FALLBACK, loadGift, type Gift } from './gift';
@@ -330,7 +331,7 @@ function start() {
     const text = line ? formatName(line) : '';
     if (text !== shown) {
       shown = text;
-      if (text) caption.textContent = text;
+      if (text) showCaption(caption, text, calm ? null : sceneInfo!.anim);
       caption.classList.toggle('show', text !== '');
     }
 

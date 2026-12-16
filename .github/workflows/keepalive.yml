@@ -1,0 +1,45 @@
+# Gọi nhẹ Supabase mỗi ngày một lần để dự án gói miễn phí không bị tạm ngưng.
+# Hàm gift_list sẽ báo "Link không đúng" với mã album giả — chỉ cần máy chủ Postgres phản hồi là đủ giữ dự án thức.
+name: Giữ Supabase luôn thức
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Gọi RPC gift_list với mã album giả
+        run: |
+          node --input-type=module -e '
+          import { readFileSync } from "node:fs";
+          const src = readFileSync("src/cloud.ts", "utf8");
+          const url = /export const CLOUD_URL\s*=\s*["'\'']([^"'\'']*)["'\'']/.exec(src)?.[1]?.replace(/\/+$/, "") ?? "";
+          const key = /export const CLOUD_KEY\s*=\s*["'\'']([^"'\'']*)["'\'']/.exec(src)?.[1] ?? "";
+          if (!url || !key) {
+            console.log("Chưa điền CLOUD_URL / CLOUD_KEY trong src/cloud.ts, bỏ qua lượt ping này.");
+            process.exit(0);
+          }
+          const res = await fetch(`${url}/rest/v1/rpc/gift_list`, {
+            method: "POST",
+            headers: { apikey: key, "Content-Type": "application/json" },
+            body: JSON.stringify({ p_album: "0000000000000000", p_token: "0" }),
+          });
+          const body = await res.text();
+          console.log(`HTTP ${res.status}: ${body.slice(0, 200)}`);
+          // 200 hoặc 400/403 kèm mã Postgres 28000 (từ gift_check) nghĩa là đã chạm tới Postgres thành công.
+          if (res.status === 200 || ((res.status === 400 || res.status === 403) && body.includes("28000"))) {
+            process.exit(0);
+          }
+          process.exit(1);
+          '

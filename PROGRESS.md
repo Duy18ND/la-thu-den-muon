@@ -1,7 +1,7 @@
 # PROGRESS
 
-- **Phase:** Việc 14, thử trên điện thoại thật. Hạn tặng 25/12/2026.
-- **Last Completed (16/12/2026):** mỗi lần vuốt/lăn qua một cảnh (`src/main.ts`), thử tự động đạt, đã đẩy bản thử.
-- **Next Task:** thử iPhone và Android trong Zalo/Messenger → Việc 15 (ảnh, lời chúc, đăng bản cuối, in QR).
-- **Key Active Files:** `src/main.ts`, `src/fx.ts`, `src/style.css`, `docs/NHAT_KY.md`
-- **Blockers:** chưa có kết quả trên máy thật; bản cuối đăng Netlify (đã duyệt 16/12, kéo thả `dist/` từ máy); chưa đủ ảnh và lời chúc.
+- **Phase:** nâng cấp đã duyệt 16/12 (`docs/KE_HOACH_CHU_BONG_ANH.md`): chữ (xong) → thêm/đổi/xóa ảnh cloud (xong) → thử máy thật → hồ sơ Bông. Hạn tặng 25/12/2026.
+- **Last Completed (16/12/2026):** đã commit và đẩy lên bản thử GitHub Pages cả phần lời kể mới (7 kiểu xuất hiện, `src/caption.ts`) và tính năng thêm/đổi/xóa ảnh phòng kỷ niệm qua Supabase `Dating_app` (`src/cloud.ts`, `src/memory.ts`, `src/photos.ts`, `tools/cloud-albums.mjs`, `tools/make-gifts.mjs --long`, `.github/workflows/keepalive.yml`). Đã xác nhận RLS 0 dòng, thử Playwright trực tiếp bản `dist/` trên `390×844` & `844×390` (0 lỗi); `npm run build` & `npm run check` đạt.
+- **Next Task (Start Here):** Bạn thử bản trên điện thoại thật (iPhone/Android trong Zalo & Messenger) bằng album thử `testalbum2026a01` → sau đó Claude Code (`Claude Sonnet Medium`) làm thẻ **Hồ sơ mèo Bông** (khi có thông tin + 3–5 ảnh thật mã hóa) và sửa lỗi máy thật nếu có → xóa dòng thử `testalbum2026a01` trên Supabase → chuẩn bị `work/gifts.json` + ảnh bạn bè và đăng bản thật lên Netlify trước 24/12.
+- **Key Active Files:** `src/cloud.ts`, `src/memory.ts`, `src/photos.ts`, `src/style.css`, `src/story.ts`, `src/caption.ts`, `tools/cloud-albums.mjs`, `tools/make-gifts.mjs`, `.github/workflows/keepalive.yml`
+- **Blockers:** chưa có dữ liệu hồ sơ Bông, danh sách tên/ảnh bạn bè; chưa thử máy thật (iPhone/Android trong Zalo/Messenger); album thử `testalbum2026a01` đang giữ tạm trên Supabase để test máy thật. Không đưa ảnh bạn bè hay khóa lên Git.

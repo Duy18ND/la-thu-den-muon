@@ -3,6 +3,7 @@
  * Chữ và ảnh từ lá thư chỉ đi vào trang bằng textContent và thuộc tính src, không bao giờ bằng HTML.
  */
 import { SHEETS, clipFrame, clipLength, type SheetId } from './anim';
+import { CloudError, MAX_CLOUD_PHOTOS, openCloudAlbum, type CloudAlbum, type CloudPicture, type PreparedUpload } from './cloud';
 import type { Effects } from './fx';
 import type { Gift } from './gift';
 import { loadAlbum, type Picture } from './photos';
@@ -72,6 +73,10 @@ export class MemoryRoom {
   private shown = false;
   private own: Picture[] = [];
   private trip: Picture[] = [];
+  private cloud: CloudAlbum | null = null;
+  private cloudPics: CloudPicture[] = [];
+  private pendingRetry: PreparedUpload | null = null;
+  private photoBusy = false;
   private prepared: Promise<void> | null = null;
   private stopTune: (() => void) | null = null;
   private dream: { canvas: HTMLCanvasElement; frame: number } | null = null;
@@ -131,24 +136,61 @@ export class MemoryRoom {
         w: tall ? 9 : 16, h: tall ? 16 : 9, caption: s.title,
         load: async () => `assets/s${i + 1}-scene-${tall ? '9x16' : '16x9'}-m.webp`,
       }));
-      this.own = await loadAlbum(this.o.gift.a, location.hash);
-      for (const [i, picture] of this.onLine().entries()) {
-        try {
-          const img = new Image();
-          img.src = await picture.load();
-          await img.decode();
-          const c = make('canvas');
-          c.width = c.height = 132;
-          const side = Math.min(img.naturalWidth, img.naturalHeight);
-          const top = (img.naturalHeight - side) * (img.naturalHeight > side ? 0.35 : 0.5);
-          const g = c.getContext('2d')!;
-          g.imageSmoothingQuality = 'high';
-          g.drawImage(img, (img.naturalWidth - side) / 2, top, side, side, 0, 0, 132, 132);
-          this.o.effects.setLinePhoto(i, c);
-        } catch { /* mất mạng: để trống ô ảnh đó */ }
+      const prevCloud = this.cloudPics;
+      const cloud = await openCloudAlbum(this.o.gift.a, location.hash);
+      if (cloud) {
+        this.cloud = cloud;
+        this.cloudPics = cloud.pictures;
+        this.own = cloud.pictures;
+      } else {
+        this.cloud = null;
+        this.cloudPics = [];
+        this.own = await loadAlbum(this.o.gift.a, location.hash);
       }
+      await this.paintLine();
+      for (const old of prevCloud) old.revoke();
     })();
     return this.prepared;
+  }
+
+  /** Vẽ lại bốn khung ảnh trên dây dưới bệ lò sưởi. */
+  private async paintLine() {
+    await Promise.all(this.onLine().map(async (picture, i) => {
+      try {
+        const img = new Image();
+        img.src = await picture.load();
+        await img.decode();
+        const c = make('canvas');
+        c.width = c.height = 132;
+        const side = Math.min(img.naturalWidth, img.naturalHeight);
+        const top = (img.naturalHeight - side) * (img.naturalHeight > side ? 0.35 : 0.5);
+        const g = c.getContext('2d')!;
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(img, (img.naturalWidth - side) / 2, top, side, side, 0, 0, 132, 132);
+        this.o.effects.setLinePhoto(i, c);
+      } catch {
+        this.o.effects.setLinePhoto(i, null);
+      }
+    }));
+  }
+
+  /** Nạp lại danh sách ảnh từ máy chủ và cập nhật dây ảnh sau khi thêm, đổi hoặc xóa. */
+  private async refreshCloud(): Promise<CloudPicture[]> {
+    const prev = this.cloudPics;
+    this.prepared = null;
+    if (!this.cloud) {
+      await this.prepare();
+      return [];
+    }
+    const task = (async () => {
+      const next = await this.cloud!.reload();
+      this.cloudPics = next;
+      this.own = next;
+      await this.paintLine();
+    })();
+    this.prepared = task;
+    await task;
+    return prev;
   }
 
   /** Dây ảnh: bốn ảnh đầu của người nhận; thiếu thì thêm ảnh chuyến đi của Bông cho đủ bốn khung. */
@@ -219,11 +261,10 @@ export class MemoryRoom {
     if (id === 'tree') this.openTree();
     else if (id === 'line') {
       this.visit('line');
-      void this.openPictures(this.own.length ? 'Dây ảnh của chúng mình' : 'Ảnh Bông chụp dọc đường', () => this.onLine());
+      void this.openPictures('line');
     } else if (id === 'trunk') {
       this.visit('trunk');
-      const more = this.own.length > 4;
-      void this.openPictures(more ? 'Rương kỷ niệm' : 'Chuyến đi của Bông', () => (more ? this.own.slice(4) : this.trip));
+      void this.openPictures('trunk');
     } else if (id === 'globe') {
       this.visit('globe');
       void this.openGlobe();
@@ -323,12 +364,38 @@ export class MemoryRoom {
     this.body.append(art, note);
   }
 
-  private async openPictures(title: string, list: () => Picture[]) {
-    this.open(title, 'pictures');
+  private pictureTitle(mode: 'line' | 'trunk') {
+    if (mode === 'line') return this.own.length ? 'Dây ảnh của chúng mình' : 'Ảnh Bông chụp dọc đường';
+    return this.own.length > 4 ? 'Rương kỷ niệm' : 'Chuyến đi của Bông';
+  }
+
+  private pictureList(mode: 'line' | 'trunk') {
+    if (mode === 'line') return this.onLine();
+    return this.own.length > 4 ? this.own.slice(4) : this.trip;
+  }
+
+  private async openPictures(mode: 'line' | 'trunk') {
+    this.open(this.pictureTitle(mode), 'pictures');
+    const status = make('p', 'photo-status');
+    status.setAttribute('aria-live', 'polite');
+    status.hidden = true;
+
+    const retryBox = make('div', 'photo-retry');
+    retryBox.hidden = true;
+    const retryText = make('p', '', 'Đã tạm ẩn ảnh cũ nhưng chưa gửi được ảnh mới.');
+    const retryRow = make('div', 'photo-retry-actions');
+    const retrySend = make('button', 'photo-primary', 'Thử gửi lại ảnh mới');
+    const retryDrop = make('button', 'ghost', 'Bỏ qua');
+    retrySend.type = retryDrop.type = 'button';
+    retryRow.append(retrySend, retryDrop);
+    retryBox.append(retryText, retryRow);
+
+    const gallery = make('div', 'photo-gallery');
     const strip = make('div', 'strip');
     strip.tabIndex = 0;
     strip.setAttribute('role', 'group');
     strip.setAttribute('aria-label', 'Vuốt ngang để xem từng ảnh');
+    const foot = make('div', 'strip-foot');
     const nav = make('div', 'strip-nav');
     const prev = make('button', 'ghost', '‹');
     const next = make('button', 'ghost', '›');
@@ -337,25 +404,122 @@ export class MemoryRoom {
     prev.setAttribute('aria-label', 'Ảnh trước');
     next.setAttribute('aria-label', 'Ảnh sau');
     nav.append(prev, where, next);
-    this.body.append(strip, nav);
+    const toolbar = make('div', 'photo-toolbar');
+    toolbar.hidden = true;
+    const addBtn = make('button', 'photo-primary', 'Thêm ảnh');
+    addBtn.type = 'button';
+    const quota = make('span', 'photo-quota');
+    toolbar.append(addBtn, quota);
+    foot.append(nav, toolbar);
+    gallery.append(strip, foot);
 
-    await this.prepare();
-    if (!strip.isConnected) return; // đã đóng trong lúc chờ
-    const cards = list().map((picture, i) => {
-      const card = make('figure', 'polaroid');
-      const img = make('img');
-      img.alt = picture.caption || `Ảnh ${i + 1}`;
-      img.width = picture.w;
-      img.height = picture.h;
-      img.style.setProperty('--ratio', String(picture.w / picture.h));
-      card.append(img, make('figcaption', '', picture.caption));
-      strip.append(card);
-      return { card, img, picture, asked: false };
-    });
+    const composer = make('div', 'photo-composer');
+    composer.hidden = true;
+    const compTitle = make('p', 'composer-title');
+    const pickLabel = make('label', 'photo-pick');
+    const pickText = make('span', '', 'Chọn ảnh từ máy');
+    const fileInput = make('input');
+    fileInput.type = 'file';
+    fileInput.accept = 'image/*';
+    fileInput.className = 'sr-only';
+    pickLabel.append(pickText, fileInput);
+    const preview = make('img', 'photo-preview');
+    preview.alt = 'Ảnh đã chọn';
+    preview.hidden = true;
+    const captionInput = make('input', 'photo-caption');
+    captionInput.type = 'text';
+    captionInput.maxLength = 80;
+    captionInput.placeholder = 'Lời ghi ngắn dưới ảnh (không bắt buộc)';
+    captionInput.setAttribute('aria-label', 'Lời ghi ngắn dưới ảnh');
+    const compActions = make('div', 'composer-actions');
+    const saveBtn = make('button', 'photo-primary', 'Lưu ảnh');
+    const cancelBtn = make('button', 'ghost', 'Hủy');
+    saveBtn.type = cancelBtn.type = 'button';
+    compActions.append(saveBtn, cancelBtn);
+    composer.append(compTitle, pickLabel, preview, captionInput, compActions);
+
+    this.body.append(status, retryBox, gallery, composer);
+
+    let previewUrl: string | null = null;
+    let selectedFile: File | null = null;
+    let replaceTarget: Picture | null = null;
+    let cards: { card: HTMLElement; img: HTMLImageElement; picture: Picture; asked: boolean }[] = [];
+
+    const clearPreview = () => {
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+        previewUrl = null;
+      }
+      preview.removeAttribute('src');
+      preview.hidden = true;
+    };
+    this.stopBody = () => clearPreview();
+
+    const setStatus = (msg: string, tone: '' | 'error' | 'ok' = '') => {
+      status.textContent = msg;
+      status.className = tone ? `photo-status ${tone}` : 'photo-status';
+      status.hidden = !msg;
+    };
+
+    const errorMessage = (err: unknown) =>
+      err instanceof CloudError ? err.message : 'Có trục trặc nhỏ, thử lại nhé.';
+
+    const syncControls = () => {
+      const canCloud = Boolean(this.cloud);
+      toolbar.hidden = !canCloud;
+      if (canCloud) {
+        const full = this.own.length >= MAX_CLOUD_PHOTOS;
+        addBtn.disabled = this.photoBusy || full;
+        addBtn.textContent = full ? 'Đã đủ 12 ảnh' : 'Thêm ảnh';
+        quota.textContent = `${this.own.length}/${MAX_CLOUD_PHOTOS} ảnh`;
+      }
+      retryBox.hidden = !canCloud || !this.pendingRetry;
+      retrySend.disabled = this.photoBusy;
+      retryDrop.disabled = this.photoBusy;
+      saveBtn.disabled = this.photoBusy || !selectedFile;
+      cancelBtn.disabled = this.photoBusy;
+      fileInput.disabled = this.photoBusy;
+      captionInput.disabled = this.photoBusy;
+      for (const btn of strip.querySelectorAll<HTMLButtonElement>('.photo-card-actions button')) {
+        btn.disabled = this.photoBusy;
+      }
+    };
+
+    const closeComposer = () => {
+      selectedFile = null;
+      replaceTarget = null;
+      fileInput.value = '';
+      clearPreview();
+      composer.hidden = true;
+      gallery.hidden = false;
+      syncControls();
+    };
+
+    const openComposer = (target: Picture | null) => {
+      if (this.photoBusy) return;
+      replaceTarget = target;
+      selectedFile = null;
+      fileInput.value = '';
+      clearPreview();
+      compTitle.textContent = target ? 'Đổi ảnh này' : 'Thêm ảnh mới';
+      pickText.textContent = 'Chọn ảnh từ máy';
+      captionInput.value = target?.caption ?? '';
+      saveBtn.textContent = target ? 'Lưu ảnh mới' : 'Lưu ảnh';
+      setStatus('');
+      gallery.hidden = true;
+      composer.hidden = false;
+      syncControls();
+      this.dialog.scrollTop = 0;
+    };
+
     const current = () => Math.round(strip.scrollLeft / Math.max(1, strip.clientWidth));
-    const go = (i: number) => strip.scrollTo({ left: i * strip.clientWidth, behavior: this.o.calm ? 'auto' : 'smooth' });
-    const refresh = () => {
-      const i = current();
+    const go = (i: number, instant = false) => {
+      const clamped = Math.max(0, Math.min(cards.length - 1, i));
+      strip.scrollTo({ left: clamped * strip.clientWidth, behavior: instant || this.o.calm ? 'auto' : 'smooth' });
+    };
+    const refreshStrip = () => {
+      if (!cards.length) return;
+      const i = Math.max(0, Math.min(cards.length - 1, current()));
       where.textContent = `${i + 1}/${cards.length}`;
       prev.disabled = i === 0;
       next.disabled = i === cards.length - 1;
@@ -363,14 +527,209 @@ export class MemoryRoom {
       for (const c of cards.slice(Math.max(0, i - 1), i + 2)) {
         if (c.asked) continue;
         c.asked = true;
-        c.picture.load().then((url) => { c.img.src = url; }, () => c.card.classList.add('broken'));
+        c.picture.load().then((url) => {
+          if (c.img.isConnected) c.img.src = url;
+        }, () => {
+          if (c.card.isConnected) c.card.classList.add('broken');
+        });
       }
     };
-    strip.addEventListener('scroll', refresh, { passive: true });
+
+    const renderGallery = (targetIndex = 0) => {
+      this.title.textContent = this.pictureTitle(mode);
+      strip.replaceChildren();
+      const canCloud = Boolean(this.cloud);
+      cards = this.pictureList(mode).map((picture, i) => {
+        const card = make('figure', 'polaroid');
+        const img = make('img');
+        img.alt = picture.caption || `Ảnh ${i + 1}`;
+        img.width = picture.w;
+        img.height = picture.h;
+        img.style.setProperty('--ratio', String(picture.w / picture.h));
+        card.append(img, make('figcaption', '', picture.caption));
+
+        if (canCloud && picture.id) {
+          const id = picture.id;
+          const row = make('div', 'photo-card-actions');
+          const showDefault = () => {
+            row.replaceChildren();
+            const swap = make('button', 'ghost photo-mini', 'Đổi ảnh');
+            const del = make('button', 'ghost photo-mini photo-danger-ghost', 'Xóa');
+            swap.type = del.type = 'button';
+            swap.disabled = del.disabled = this.photoBusy;
+            swap.addEventListener('click', () => openComposer(picture));
+            del.addEventListener('click', () => showConfirm());
+            row.append(swap, del);
+          };
+          const showConfirm = () => {
+            if (this.photoBusy) return;
+            row.replaceChildren();
+            const ask = make('span', 'photo-confirm-label', 'Xóa ảnh này?');
+            const yes = make('button', 'photo-mini photo-danger', 'Xóa thật');
+            const no = make('button', 'ghost photo-mini', 'Thôi');
+            yes.type = no.type = 'button';
+            no.addEventListener('click', showDefault);
+            yes.addEventListener('click', () => void runDelete(id, i));
+            row.append(ask, yes, no);
+          };
+          showDefault();
+          card.append(row);
+        }
+
+        strip.append(card);
+        return { card, img, picture, asked: false };
+      });
+      nav.hidden = cards.length < 2;
+      syncControls();
+      requestAnimationFrame(() => {
+        if (!strip.isConnected) return;
+        go(targetIndex, true);
+        refreshStrip();
+      });
+    };
+
+    const finishRefresh = async (targetIndex: number, okMessage: string) => {
+      const prevCloud = await this.refreshCloud();
+      if (!strip.isConnected) {
+        for (const old of prevCloud) old.revoke();
+        return;
+      }
+      closeComposer();
+      renderGallery(targetIndex);
+      setStatus(okMessage, 'ok');
+      // Giải phóng blob URL cũ sau khi danh sách ảnh mới đã được gắn vào DOM.
+      setTimeout(() => { for (const old of prevCloud) old.revoke(); }, 200);
+    };
+
+    const runDelete = async (id: string, index: number) => {
+      if (!this.cloud || this.photoBusy) return;
+      this.photoBusy = true;
+      setStatus('Đang xóa ảnh...');
+      syncControls();
+      try {
+        await this.cloud.hide(id);
+        await finishRefresh(Math.max(0, Math.min(index, this.own.length - 2)), 'Đã xóa ảnh.');
+      } catch (err) {
+        if (strip.isConnected) setStatus(errorMessage(err), 'error');
+      } finally {
+        this.photoBusy = false;
+        if (strip.isConnected) syncControls();
+      }
+    };
+
+    const runSave = async () => {
+      if (!this.cloud || !selectedFile || this.photoBusy) return;
+      const target = replaceTarget;
+      const caption = captionInput.value.trim().slice(0, 80);
+      this.photoBusy = true;
+      setStatus('Đang nén và mã hóa ảnh...');
+      syncControls();
+      try {
+        const payload = await this.cloud.prepareUpload(selectedFile, caption);
+        if (!target) {
+          setStatus('Đang gửi ảnh lên album...');
+          await this.cloud.add(payload);
+          const nextCount = this.own.length + 1;
+          const idx = mode === 'line' ? Math.min(3, nextCount - 1) : Math.max(0, nextCount - 5);
+          let ok = 'Đã thêm ảnh mới!';
+          if (mode === 'line' && nextCount > 4) ok = `Đã thêm ảnh số ${nextCount}! Ảnh từ số 5 trở đi nằm trong Rương kỷ niệm.`;
+          else if (mode === 'trunk' && nextCount <= 4) ok = 'Đã thêm ảnh! 4 ảnh đầu treo trên dây ảnh dưới lò sưởi.';
+          await finishRefresh(idx, ok);
+        } else if (this.own.length < MAX_CLOUD_PHOTOS) {
+          setStatus('Đang gửi ảnh mới...');
+          await this.cloud.add(payload);
+          let ok = 'Đã đổi ảnh!';
+          try {
+            setStatus('Đang ẩn ảnh cũ...');
+            await this.cloud.hide(target.id!);
+          } catch {
+            ok = 'Đã lưu ảnh mới, nhưng chưa ẩn được ảnh cũ — bạn có thể xóa ảnh cũ sau nhé.';
+          }
+          const idx = mode === 'line' ? Math.min(3, Math.max(0, this.own.length - 1)) : Math.max(0, this.own.length - 5);
+          await finishRefresh(idx, ok);
+        } else {
+          // Đã đủ 12 ảnh: phải ẩn ảnh cũ trước rồi mới thêm ảnh mới, và giữ sẵn gói đã nén để thử gửi lại nếu rớt mạng.
+          setStatus('Đang tạm ẩn ảnh cũ...');
+          await this.cloud.hide(target.id!);
+          this.pendingRetry = payload;
+          setStatus('Đang gửi ảnh mới...');
+          try {
+            await this.cloud.add(payload);
+            this.pendingRetry = null;
+            const idx = mode === 'line' ? 3 : Math.max(0, MAX_CLOUD_PHOTOS - 5);
+            await finishRefresh(idx, 'Đã đổi ảnh!');
+          } catch (err) {
+            // Ẩn ảnh cũ đã xong nhưng gửi ảnh mới lỗi: nạp lại danh sách và giữ nguyên nút thử gửi lại.
+            try {
+              const prevCloud = await this.refreshCloud();
+              if (strip.isConnected) {
+                closeComposer();
+                renderGallery(0);
+              }
+              setTimeout(() => { for (const old of prevCloud) old.revoke(); }, 200);
+            } catch { /* vẫn hiện nút thử gửi lại bên dưới */ }
+            if (strip.isConnected) {
+              setStatus(`${errorMessage(err)} Bấm "Thử gửi lại ảnh mới" để gửi tiếp nhé.`, 'error');
+            }
+          }
+        }
+      } catch (err) {
+        if (strip.isConnected) setStatus(errorMessage(err), 'error');
+      } finally {
+        this.photoBusy = false;
+        if (strip.isConnected) syncControls();
+      }
+    };
+
+    const runRetry = async () => {
+      if (!this.cloud || !this.pendingRetry || this.photoBusy) return;
+      this.photoBusy = true;
+      setStatus('Đang gửi lại ảnh mới...');
+      syncControls();
+      try {
+        await this.cloud.add(this.pendingRetry);
+        this.pendingRetry = null;
+        const idx = mode === 'line' ? Math.min(3, this.own.length) : Math.max(0, this.own.length - 4);
+        await finishRefresh(idx, 'Đã lưu ảnh mới!');
+      } catch (err) {
+        if (strip.isConnected) setStatus(errorMessage(err), 'error');
+      } finally {
+        this.photoBusy = false;
+        if (strip.isConnected) syncControls();
+      }
+    };
+
+    strip.addEventListener('scroll', refreshStrip, { passive: true });
     prev.addEventListener('click', () => go(current() - 1));
     next.addEventListener('click', () => go(current() + 1));
-    nav.hidden = cards.length < 2;
-    refresh();
+    addBtn.addEventListener('click', () => openComposer(null));
+    cancelBtn.addEventListener('click', () => { setStatus(''); closeComposer(); });
+    saveBtn.addEventListener('click', () => void runSave());
+    retrySend.addEventListener('click', () => void runRetry());
+    retryDrop.addEventListener('click', () => {
+      this.pendingRetry = null;
+      setStatus('');
+      syncControls();
+    });
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files?.[0] ?? null;
+      selectedFile = file;
+      clearPreview();
+      if (file) {
+        pickText.textContent = 'Chọn ảnh khác';
+        previewUrl = URL.createObjectURL(file);
+        preview.src = previewUrl;
+        preview.hidden = false;
+        setStatus('');
+      } else {
+        pickText.textContent = 'Chọn ảnh từ máy';
+      }
+      syncControls();
+    });
+
+    await this.prepare();
+    if (!strip.isConnected) return; // đã đóng trong lúc chờ
+    renderGallery(0);
   }
 
   private async openGlobe() {
