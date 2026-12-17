@@ -32,7 +32,7 @@ const openButton = $<HTMLButtonElement>('open');
 const letter = $<HTMLDialogElement>('letter');
 $('spacer').style.height = `${TOTAL * 72 + 100}vh`;
 const showLetterText = () => {
-  $('letter-name').textContent = `${gift.t} ơi,`;
+  $('letter-name').textContent = `Gửi ${gift.t},`;
   $('letter-text').textContent = gift.l;
   $('letter-sign').textContent = `Chúc ${gift.t} một mùa Giáng Sinh thật ấm, nhiều tiếng cười — từ Bông (đã hứa bớt leo trèo) và người gửi lá thư này.`;
 };

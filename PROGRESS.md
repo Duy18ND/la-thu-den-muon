@@ -1,6 +1,6 @@
 # PROGRESS — Noel (`la-thu-den-muon`)
 - **Mode / Stack:** `WEB` · `Vite + TypeScript + Three.js + Lenis + Supabase RPC (no backend)`
-- **Updated:** `2026-12-17 20:32` · **Branch/Commit:** `main` *(đã đẩy bản VIP Pro 3D Tree + cốt truyện Bông nghịch + gói tối ưu mượt Phone/iPad/PC)*
+- **Updated:** `2026-12-17 20:38` · **Branch/Commit:** `main` *(đã đẩy bản sửa retry/fallback ảnh nền Cảnh 1–7 + mặc định "Gửi bạn Linh," đầu thư)*
 - **Last Agent:** `Gemini Antigravity (Gemini 4 Neon High)`
 - **Handoff Mode:** `sequential` · **Next Agent:** `User` *(test máy thật trên GitHub Pages + chuẩn bị dữ liệu thật cho Việc 15)*
 

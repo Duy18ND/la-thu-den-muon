@@ -346,7 +346,7 @@ export class MemoryRoom {
     } else if (id === 'cocoa') {
       this.visit('cocoa');
       this.openNote('Cốc cacao nóng', 'cocoa', SHEETS.cocoa.idle,
-        `Bông vừa định thò chân khều thử nhưng nóng quá rụt lại rồi.\n${name} thổi nhẹ rồi uống nhé — tối nay được phép ngồi yên, không cần làm gì thêm.`);
+        `Bông vừa định thò chân khều thử nhưng nóng quá rụt lại rồi.\nThổi nhẹ rồi uống nhé ${name} — tối nay được phép ngồi yên, không cần làm gì thêm.`);
     }
   }
 

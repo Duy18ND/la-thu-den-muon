@@ -147,5 +147,5 @@ export function sceneTargetP(i: number): number {
 /** Tấm thiệp bí mật (mở đủ 12 kỷ niệm và thắp đủ đèn rồi chạm ngôi sao). Muốn viết lời của riêng bạn thì sửa ở đây. */
 export const SECRET = {
   title: 'Bản kiểm điểm của Bông',
-  text: '{ten} đã thắp đủ đèn và mở đủ mười hai kỷ niệm, nên Bông thú nhận thật nhé.\n\nLá thư này đến muộn là tại Bông mải leo trèo, tha nó đi chơi một vòng khắp đêm Noel rồi mới chịu mang về.\n\nNhưng Bông không làm rơi lời chúc nào đâu. Sang năm mới, hôm nào {ten} thấy mệt hay lạnh quá, cứ nhắn cho người gửi lá thư này — hoặc tìm Bông mà nựng một cái cho đỡ buồn!',
+  text: 'Hôm nay {ten} đã thắp đủ đèn và mở đủ mười hai kỷ niệm, nên Bông thú nhận thật nhé.\n\nLá thư này đến muộn là tại Bông mải leo trèo, tha nó đi chơi một vòng khắp đêm Noel rồi mới chịu mang về.\n\nNhưng Bông không làm rơi lời chúc nào đâu. Sang năm mới, hôm nào {ten} thấy mệt hay lạnh quá, cứ nhắn cho người gửi lá thư này — hoặc tìm Bông mà nựng một cái cho đỡ buồn!',
 };

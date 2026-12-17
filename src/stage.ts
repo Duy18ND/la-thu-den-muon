@@ -516,22 +516,14 @@ export class Stage {
     const base = `assets/s${index + 1}-${layer}`;
     const wide = layer === 'scene' ? `${base}-16x9` : base;
     const compact = isCompactDevice();
-    const queue = compact ? [`${wide}-m.webp`, `${wide}.webp`] : [`${wide}.webp`];
+    // Máy tính vẫn dự phòng bản -m (~160 KB) nếu ảnh gốc 2K bị rớt mạng, tránh rơi về tranh tạm bằng code.
+    const queue = compact ? [`${wide}-m.webp`, `${wide}.webp`] : [`${wide}.webp`, `${wide}-m.webp`];
     // Màn dọc: cảnh nền dùng tranh 9:16, lớp giữa/gần (vẽ cho 16:9) bỏ đi vì tranh dọc đã có tiền cảnh riêng.
     if (this.portraitArt(index)) {
       if (layer !== 'scene') return done();
       queue.unshift(...(compact ? [] : [`${base}-9x16.webp`]), `${base}-9x16-m.webp`);
     }
-    const next = () => {
-      const url = queue.shift();
-      if (!url) {
-        // Chỉ vẽ tranh tạm bằng code khi thật sự thiếu file ảnh thật.
-        const fallback = (this.art[index][layer] ??= paintLayer(index, layer));
-        if (!this.isSharedBlank(material.map)) material.map?.dispose();
-        material.map = this.texture(fallback);
-        material.needsUpdate = true;
-        return done();
-      }
+    const loadUrl = (url: string, retried: boolean) => {
       const img = new Image();
       img.onload = () => {
         const apply = () => {
@@ -553,8 +545,27 @@ export class Stage {
         if (typeof img.decode === 'function') void img.decode().catch(() => {}).then(apply);
         else apply();
       };
-      img.onerror = next;
-      img.src = url;
+      img.onerror = () => {
+        // Mạng hoặc CDN chập chờn: thử lại một lần sau 700ms trước khi chuyển sang bản dự phòng.
+        if (!retried) {
+          window.setTimeout(() => loadUrl(url, true), 700);
+          return;
+        }
+        next();
+      };
+      img.src = retried ? `${url}${url.includes('?') ? '&' : '?'}r=1` : url;
+    };
+    const next = () => {
+      const url = queue.shift();
+      if (!url) {
+        // Chỉ vẽ tranh tạm bằng code khi thật sự thiếu file ảnh thật.
+        const fallback = (this.art[index][layer] ??= paintLayer(index, layer));
+        if (!this.isSharedBlank(material.map)) material.map?.dispose();
+        material.map = this.texture(fallback);
+        material.needsUpdate = true;
+        return done();
+      }
+      loadUrl(url, false);
     };
     next();
   }

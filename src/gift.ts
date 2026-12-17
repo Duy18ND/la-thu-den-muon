@@ -17,8 +17,8 @@ export interface Gift {
 }
 
 export const FALLBACK: Gift = {
-  t: 'Bạn',
-  l: 'Chúc bạn một mùa Noel thật ấm, nhiều tiếng cười và ngủ đủ giấc.',
+  t: 'bạn Linh',
+  l: 'Chúc bạn Linh một mùa Noel thật ấm, nhiều tiếng cười và ngủ đủ giấc.',
 };
 
 export function encodeGift(gift: Gift): string {
