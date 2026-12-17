@@ -47,23 +47,31 @@ export const SHEETS = {
   snowglobe: {
     src: 'assets/anim/snowglobe.webp', cols: 4, rows: 2, aspect: 0.891, foot: 0.906, body: 0.783,
     idle: [[0, 3], [6, 0.5], [5, 1.2]],
+    // Rê chuột: lắc khẽ một nhịp rồi lấp lánh, không xoáy mạnh như khi chạm.
+    hover: [[1, 0.16], [0, 0.16], [2, 0.16], [0, 0.5], [6, 0.45], [5, 0.6]],
     tap: [[1, 0.12], [2, 0.14], [1, 0.12], [2, 0.14], [3, 0.5], [4, 0.6], [5, 0.8], [6, 0.8]],
   },
   // 0 đóng, 1 hé, 2 mở, 3 mở hẳn (khung 4-6 có ô ảnh xanh lá, không dùng: ảnh thật hiện trong hộp thoại)
   'memory-trunk': {
     src: 'assets/anim/memory-trunk.webp', cols: 4, rows: 2, aspect: 0.888, foot: 0.895, body: 0.584,
     idle: [[0, 1]],
+    // Rê chuột: nắp hé mở rồi khép lại, mời mở rương.
+    hover: [[0, 0.5], [1, 0.7]],
     tap: [[1, 0.14], [2, 0.14], [3, 2.4], [2, 0.14], [1, 0.16]],
   },
   // Bảy khung hơi nóng
   cocoa: {
     src: 'assets/anim/cocoa.webp', cols: 4, rows: 2, aspect: 0.891, foot: 0.898, body: 0.78,
     idle: [[0, 0.36], [1, 0.36], [6, 0.36], [2, 0.36], [3, 0.36], [4, 0.36], [5, 0.36]],
+    // Rê chuột: hơi nóng bốc nhanh hơn.
+    hover: [[0, 0.2], [1, 0.2], [6, 0.2], [2, 0.2], [3, 0.2], [4, 0.2], [5, 0.2]],
   },
   // Đĩa quay; tap chạy đúng bằng độ dài khúc nhạc hộp (16,8 giây, xem TUNE trong sound.ts)
   gramophone: {
     src: 'assets/anim/gramophone.webp', cols: 4, rows: 2, aspect: 0.891, foot: 0.959, body: 0.907,
     idle: [[0, 1]],
+    // Rê chuột: đĩa nhích chậm vài vòng (chạm thì chạy clip tap, ưu tiên hơn).
+    hover: Array.from({ length: 7 }, (_, i): Step => [i, 0.3]),
     tap: Array.from({ length: 112 }, (_, i): Step => [i % 7, 0.15]),
   },
 

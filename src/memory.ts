@@ -9,6 +9,7 @@ import type { Effects } from './fx';
 import type { Gift } from './gift';
 import { loadAlbum, type Picture } from './photos';
 import { ROOM_SCENE, TREE_HOOKS, type SpotId } from './room';
+import { attachRoomHover, type RoomHoverController } from './roomHover';
 import { drawCell } from './sheet2d';
 import type { SoundEngine } from './sound';
 import type { Stage } from './stage';
@@ -92,6 +93,14 @@ export class MemoryRoom {
   private celebrated = false;
   /** Thanh chọn cảnh ở đáy màn hình; đo lại khi đổi cỡ màn hình. */
   private bar = { key: '', left: 0, right: 0, top: Infinity };
+  /** Vật đang rê chuột (chỉ chuột máy tính, không tính chạm trên điện thoại). */
+  private hovered: SpotId | null = null;
+  /**
+   * Báo mỗi lần vật đang rê chuột đổi (null là rời hết), kèm khung nút của vật trên màn hình.
+   * Lớp xem trước khi rê chuột (việc T2) gắn vào đây; ô ảnh trên dây lấy từ effects.hoveredLineSlot.
+   */
+  onHover: ((id: SpotId | null, box: DOMRect | null) => void) | null = null;
+  private hoverCard: RoomHoverController;
 
   constructor(private o: RoomOptions) {
     try {
@@ -106,6 +115,9 @@ export class MemoryRoom {
       button.type = 'button';
       button.setAttribute('aria-label', label);
       button.addEventListener('click', () => this.touch(id));
+      // Rê chuột chỉ làm vật sáng lên và gợi ý; mở vật vẫn phải bấm. Bút cảm ứng và ngón tay bỏ qua.
+      button.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') this.setHover(id); });
+      button.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && this.hovered === id) this.setHover(null); });
       this.root.append(button);
       this.buttons.set(id, button);
     }
@@ -113,10 +125,26 @@ export class MemoryRoom {
     bongBtn.id = 'bong-btn';
     bongBtn.type = 'button';
     bongBtn.addEventListener('click', () => {
+      this.setHover(null);
       this.endDream(false);
       void this.openBong();
     });
     this.root.append(bongBtn);
+    this.hoverCard = attachRoomHover({
+      root: this.root,
+      effects: o.effects,
+      calm: o.calm,
+      recipientName: o.gift.t,
+      linePictures: () => this.onLine(),
+      globePicture: () => this.own.at(-1) ?? this.trip[5] ?? null,
+      trunkInfo: () => this.own.length > 4
+        ? { count: this.own.length - 4, isOwn: true }
+        : { count: this.trip.length, isOwn: false },
+      isPlayingMusic: () => Boolean(this.stopTune),
+      isDialogOpen: () => this.dialog.open,
+      prepare: () => this.prepare(),
+    });
+    this.onHover = (id, box) => this.hoverCard.show(id, box);
     this.mark();
 
     this.dialog.id = 'memory';
@@ -130,6 +158,7 @@ export class MemoryRoom {
     this.dialog.append(close, this.title, this.body);
     closeOnBackdrop(this.dialog);
     this.dialog.addEventListener('close', () => {
+      if (this.dialog.open) return;
       this.stopBody?.();
       this.stopBody = null;
       this.body.replaceChildren();
@@ -223,11 +252,19 @@ export class MemoryRoom {
     return [...first, ...this.trip.slice(0, 4 - first.length)];
   }
 
+  private setHover(id: SpotId | null) {
+    if (id && (!this.shown || this.dialog.open)) id = null;
+    if (id === this.hovered) return;
+    this.hovered = id;
+    this.o.effects.hoverRoom(id);
+    this.onHover?.(id, id ? this.buttons.get(id)!.getBoundingClientRect() : null);
+  }
+
   update(visible: boolean, project: Project) {
     if (visible !== this.shown) {
       this.shown = visible;
       this.root.hidden = !visible;
-      if (!visible) { this.silence(); this.endDream(false); }
+      if (!visible) { this.silence(); this.endDream(false); this.setHover(null); }
     }
     if (!visible) return;
     const layout = this.o.stage.room;
@@ -276,6 +313,8 @@ export class MemoryRoom {
   }
 
   private touch(id: SpotId) {
+    // Vật mở hộp thoại thì tắt sáng; máy hát và Bông không mở hộp thoại nên giữ nguyên.
+    if (id !== 'gramophone' && id !== 'cat') this.setHover(null);
     if (id === 'letter') { this.silence(); this.endDream(false); this.o.openLetter(); return; }
     if (id === 'gramophone') { this.playTune(); return; }
     if (id === 'cat') { this.startDream(); return; }
@@ -303,7 +342,8 @@ export class MemoryRoom {
     }
   }
 
-  private open(title: string, kind: 'note' | 'pictures' | 'globe' | 'tree' | 'bong') {
+  private open(title: string, kind: 'note' | 'pictures' | 'globe' | 'tree' | 'tree3d' | 'bong') {
+    this.hoverCard.hide();
     this.stopBody?.();
     this.stopBody = null;
     this.title.textContent = title;
@@ -348,6 +388,40 @@ export class MemoryRoom {
   }
 
   private openTree() {
+    this.open('Cây thông kỷ niệm', 'tree3d');
+    const loading = make('p', 'tree3d-loading', 'Đang thắp đèn cây thông…');
+    this.body.append(loading);
+    let cancelled = false;
+    this.stopBody = () => { cancelled = true; };
+
+    void Promise.all([import('./tree3d'), this.prepare()]).then(([{ mountTree3D }]) => {
+      if (cancelled || !this.dialog.open || !loading.isConnected) return;
+      const pictures = this.own.length ? this.own : this.trip;
+      const cleanup = mountTree3D({
+        container: this.body,
+        dialog: this.dialog,
+        titleEl: this.title,
+        pictures,
+        keepsakes: KEEPSAKES,
+        seenKeepsakes: this.seen,
+        calm: this.o.calm,
+        onVisitKeepsake: (k, i) => {
+          this.visit(k.id);
+          this.o.sound.lantern(i);
+        },
+      });
+      if (cleanup) {
+        this.stopBody = cleanup;
+      } else {
+        this.openTree2D();
+      }
+    }).catch(() => {
+      if (!cancelled && this.dialog.open) this.openTree2D();
+    });
+  }
+
+  /** Bản cây 2D dự phòng khi trình duyệt không tạo được ngữ cảnh WebGL hoặc tải gói 3D thất bại. */
+  private openTree2D() {
     this.open('Năm điều ấm áp trên cây', 'tree');
     const art = make('div', 'tree-art');
     const note = make('p', 'tree-note', 'Chạm từng món để nhớ lại đoạn đường Bông đã đi.');
@@ -872,6 +946,7 @@ export class MemoryRoom {
     this.o.effects.touchRoom('gramophone');
     this.buttons.get('gramophone')!.setAttribute('aria-pressed', 'true');
     this.stopTune = this.o.sound.musicBox(() => this.o.effects.tuneNote(), () => this.silence());
+    this.hoverCard.refresh();
     this.maybeCelebrate();
   }
 
@@ -881,11 +956,13 @@ export class MemoryRoom {
     this.stopTune = null;
     this.o.effects.stopGramophone();
     this.buttons.get('gramophone')!.setAttribute('aria-pressed', 'false');
+    this.hoverCard.refresh();
   }
 
   /** Bong bóng giấc mơ phía trên Bông: chiếu lại bảy cảnh đã qua. Chạm lần nữa để Bông tỉnh. */
   private startDream() {
     if (this.dream) { this.endDream(true); return; }
+    this.hoverCard.hide();
     this.visit('cat');
     this.o.effects.touchRoom('cat');
     const w = Math.round(Math.min(330, innerWidth * 0.78, innerHeight * 0.72));

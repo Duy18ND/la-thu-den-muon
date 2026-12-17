@@ -28,7 +28,9 @@ interface Flake { x: number; y: number; r: number; vx: number; vy: number; fall:
 interface Leaf extends Flake { a: number; spin: number; color: string }
 interface Branch { x: number; y: number; dir: number; angle: number; len: number; bend: number; vel: number; seed: number }
 interface PawPrint { x: number; y: number; dir: number; age: number; alt: number }
-interface FloatNote { x: number; y: number; vy: number; age: number; life: number; kind: 'heart' | 'spark' | 'text' | 'tune'; text?: string }
+interface FloatNote { x: number; y: number; vy: number; age: number; life: number; kind: 'heart' | 'spark' | 'text' | 'tune' | 'sleep'; text?: string }
+/** Một ô ảnh trên dây dưới bệ lò sưởi, theo px màn hình: tâm, cỡ phần ảnh và độ nghiêng. */
+interface SlotBox { x: number; y: number; w: number; h: number; deg: number }
 interface SwarmBug { x: number; y: number; tx: number; ty: number; phase: number; size: number }
 interface Ember { x: number; y: number; vx: number; vy: number; r: number; age: number; life: number }
 /** Bông tuyết ngoài cửa sổ, x và y tính theo ô kính (0..1). */
@@ -127,6 +129,10 @@ const ART = {
 };
 
 const BULB_COLORS = ['#ffe794', '#ffd17a', '#fff3c4', '#ff9c7a'];
+/** Vật trong phòng đứng trong sân khấu 3D (actors.ts, id `s7-…`): rê chuột thì chạy clip hover của bảng hoạt ảnh. */
+const ROOM_ACTORS = new Set<SpotId>(['globe', 'cocoa', 'gramophone', 'trunk']);
+/** Vật trong phòng được tỏa quầng ấm khi rê chuột. Cây sáng bằng đèn, dây ảnh nhấc từng tấm, Bông và tấm thiệp đã có phản ứng riêng. */
+const ROOM_GLOW: SpotId[] = ['stocking', 'globe', 'cocoa', 'gramophone', 'trunk'];
 
 export class Effects {
   private g: CanvasRenderingContext2D;
@@ -167,6 +173,15 @@ export class Effects {
   private hearthHover = 0;
   private treeGlow = 0;
   private letterHover = 0;
+  /** Vật trong phòng đang rê chuột (chỉ chuột máy tính), memory.ts báo từ nút của vật. */
+  private roomHover: SpotId | null = null;
+  /** Mức sáng 0..1 của từng vật, đuổi theo roomHover cho mượt. */
+  private roomHoverAmt: Partial<Record<SpotId, number>> = {};
+  private roomSparkCd = 0;
+  /** Ô ảnh trên dây đang nằm dưới con trỏ (0..3), -1 là không có. */
+  private lineSlot = -1;
+  private lineSlotAmt = [0, 0, 0, 0];
+  private lineSlotBoxes: SlotBox[] = [];
   private pawFlip = 1;
   private lastScene = -1;
   /** Tiến độ đoạn chuyển cảnh 1→2 (0..1), -1 khi không ở đoạn đó. Lá thư bay xuyên qua đường cắt. */
@@ -291,7 +306,7 @@ export class Effects {
       y,
       vy: -(24 + Math.random() * 18),
       age: 0,
-      life: kind === 'text' ? 2.1 : 1.2,
+      life: kind === 'text' ? 2.1 : kind === 'sleep' ? 1.8 : 1.2,
       kind,
       text: text ? this.fmt(text) : undefined,
     });
@@ -691,6 +706,109 @@ export class Effects {
     this.actors.tapActor('s7-gramophone', false);
   }
 
+  /** Rê chuột vào hoặc rời một vật trong phòng (null là không còn vật nào). Chỉ phần nhìn: không đếm kỷ niệm, không phát tiếng. */
+  hoverRoom(id: SpotId | null) {
+    if (id === this.roomHover) return;
+    const was = this.roomHover;
+    this.roomHover = id;
+    if (was && ROOM_ACTORS.has(was)) this.actors.hoverActor(`s7-${was}`, false);
+    if (id && ROOM_ACTORS.has(id)) this.actors.hoverActor(`s7-${id}`, true);
+    if (id !== 'line') this.lineSlot = -1;
+  }
+
+  /** Ô ảnh trên dây đang rê chuột (0..3), -1 khi không rê vào tấm nào. */
+  get hoveredLineSlot() {
+    return this.lineSlot;
+  }
+
+  /** Tâm, cỡ và độ nghiêng của một ô ảnh trên dây theo px màn hình, để lớp xem trước đặt cạnh đúng tấm ảnh. */
+  lineSlotBox(slot: number): Readonly<SlotBox> | null {
+    return this.lineSlotBoxes[slot] ?? null;
+  }
+
+  /** Ô ảnh nằm dưới con trỏ: đổi con trỏ về hệ trục nghiêng của từng ô rồi so với nửa cạnh. */
+  private pickLineSlot(pointer: Pointer) {
+    if (!pointer.active) return -1;
+    for (const [i, b] of this.lineSlotBoxes.entries()) {
+      const a = (-b.deg * Math.PI) / 180;
+      const dx = pointer.x - b.x;
+      const dy = pointer.y - b.y;
+      const lx = dx * Math.cos(a) - dy * Math.sin(a);
+      const ly = dx * Math.sin(a) + dy * Math.cos(a);
+      if (Math.abs(lx) < b.w * 0.62 && Math.abs(ly) < b.h * 0.75) return i;
+    }
+    return -1;
+  }
+
+  /** Mỗi khung hình ở phòng kỷ niệm: cập nhật mức sáng và thả vài hạt nhỏ quanh vật đang rê chuột. */
+  private roomHoverTick(pointer: Pointer, dt: number, calm: boolean) {
+    // Chế độ yên tĩnh: đổi trạng thái ngay, không có chuyển động.
+    const k = calm ? 1 : Math.min(1, dt * 8);
+    for (const id of Object.keys(this.room.spots) as SpotId[]) {
+      const cur = this.roomHoverAmt[id] ?? 0;
+      this.roomHoverAmt[id] = cur + ((this.roomHover === id ? 1 : 0) - cur) * k;
+    }
+    this.lineSlot = this.roomHover === 'line' ? this.pickLineSlot(pointer) : -1;
+    this.lineSlotAmt = this.lineSlotAmt.map((v, i) => v + ((this.lineSlot === i ? 1 : 0) - v) * k);
+    this.roomSparkCd = Math.max(0, this.roomSparkCd - dt);
+    const id = this.roomHover;
+    if (!id) return;
+    this._hovering = true;
+    if (calm || this.roomSparkCd > 0) return;
+    const area = this.room.spots[id];
+    const pt = this.lastProject(ROOM_SCENE, area.u, area.v);
+    const tall = 720 * pt.scale;
+    const [w, h] = [area.w * tall, area.h * tall];
+    const jitter = (s: number) => (Math.random() - 0.5) * s;
+    const spark = 64 * Math.min(1.2, pt.scale);
+    if (id === 'tree') {
+      // Đèn trên cây lóe lên lần lượt, đúng chỗ bóng đèn vẽ trong tranh.
+      const [u, v] = this.room.bulbs[Math.floor(Math.random() * this.room.bulbs.length)];
+      const b = this.lastProject(ROOM_SCENE, u, v);
+      this.pop('fx-sparkle', b.x, b.y, 54 * Math.min(1.1, b.scale), 0, 0.7);
+      this.roomSparkCd = 0.2;
+    } else if (id === 'stocking' || id === 'globe') {
+      this.pop('fx-sparkle', pt.x + jitter(w * 0.6), pt.y + jitter(h * 0.5), spark, 0, 0.7);
+      this.roomSparkCd = 0.55;
+    } else if (id === 'trunk') {
+      // Ánh vàng lọt ra khe nắp rương.
+      this.pop('fx-sparkle', pt.x + jitter(w * 0.5), pt.y - h * 0.32, spark, 0, 0.7);
+      this.roomSparkCd = 0.45;
+    } else if (id === 'gramophone') {
+      this.tuneNote();
+      this.roomSparkCd = 0.85;
+    } else if (id === 'cat') {
+      this.emit(pt.x + w * 0.18, pt.y - h * 0.55, 'sleep', Math.random() < 0.5 ? 'z' : 'Z');
+      this.roomSparkCd = 1.1;
+    } else {
+      this.roomSparkCd = 0.5;
+    }
+  }
+
+  /** Quầng sáng ấm quanh vật đang rê chuột. */
+  private drawRoomGlow(t: number, calm: boolean) {
+    const g = this.g;
+    for (const id of ROOM_GLOW) {
+      const a = this.roomHoverAmt[id] ?? 0;
+      if (a < 0.02) continue;
+      const area = this.room.spots[id];
+      const pt = this.lastProject(ROOM_SCENE, area.u, area.v);
+      const tall = 720 * pt.scale;
+      const cy = pt.y - (id === 'trunk' ? area.h * tall * 0.2 : 0);
+      const r = Math.max(area.w, area.h) * tall * 0.62;
+      const pulse = calm ? 1 : 0.88 + 0.12 * Math.sin(t * 3.1);
+      g.save();
+      g.globalCompositeOperation = 'lighter';
+      const glow = g.createRadialGradient(pt.x, cy, r * 0.08, pt.x, cy, r);
+      glow.addColorStop(0, `rgba(255,226,150,${(0.4 * a * pulse).toFixed(3)})`);
+      glow.addColorStop(0.55, `rgba(255,206,120,${(0.16 * a * pulse).toFixed(3)})`);
+      glow.addColorStop(1, 'rgba(255,200,110,0)');
+      g.fillStyle = glow;
+      g.fillRect(pt.x - r, cy - r, r * 2, r * 2);
+      g.restore();
+    }
+  }
+
   wakeCat() {
     this.catWake = 0;
   }
@@ -710,17 +828,39 @@ export class Effects {
     const swinging = this.lineTap >= 0 && this.lineTap < 1.6;
     const frame = calm ? 0 : swinging ? [1, 5, 2, 5][Math.floor(this.lineTap * 6) % 4] : [0, 1, 0, 2][Math.floor(t * 1.1) % 4];
     const rope = SHEETS['polaroid-line'].feet[frame];
-    LINE_SLOTS[frame].forEach(([x, y, pw, ph, deg], i) => {
+    this.lineSlotBoxes = LINE_SLOTS[frame].map(([x, y, pw, ph, deg], i) => {
+      const box: SlotBox = { x: pt.x + (x - 0.5) * w, y: pt.y + (y - rope) * cell, w: pw * cell * 1.08, h: ph * cell * 1.08, deg };
       g.save();
-      g.translate(pt.x + (x - 0.5) * w, pt.y + (y - rope) * cell);
+      g.translate(box.x, box.y);
       g.rotate((deg * Math.PI) / 180);
       const photo = this.linePhotos[i];
-      const [bw, bh] = [pw * cell * 1.08, ph * cell * 1.08];
-      if (photo) g.drawImage(photo, -bw / 2, -bh / 2, bw, bh);
-      else { g.fillStyle = '#d8c9a8'; g.fillRect(-bw / 2, -bh / 2, bw, bh); }
+      if (photo) g.drawImage(photo, -box.w / 2, -box.h / 2, box.w, box.h);
+      else { g.fillStyle = '#d8c9a8'; g.fillRect(-box.w / 2, -box.h / 2, box.w, box.h); }
       g.restore();
+      return box;
     });
     drawCell(g, 'polaroid-line', frame, pt.x, pt.y, cell);
+    // Tấm đang rê chuột nhấc khỏi dây: to hơn, bớt nghiêng, có viền giấy và bóng đổ, vẽ đè lên khung.
+    this.lineSlotBoxes.forEach((box, i) => {
+      const a = this.lineSlotAmt[i];
+      const photo = this.linePhotos[i];
+      if (a < 0.02 || !photo) return;
+      const s = 1 + 0.14 * a;
+      const [pw, ph] = [box.w * s, box.h * s];
+      const pad = pw * 0.08;
+      g.save();
+      g.globalAlpha *= Math.min(1, a * 1.6);
+      g.translate(box.x, box.y - (calm ? 0 : 7 * a));
+      g.rotate((box.deg * (1 - 0.5 * a) * Math.PI) / 180);
+      g.shadowColor = 'rgba(40,24,12,0.35)';
+      g.shadowBlur = 14 * a;
+      g.shadowOffsetY = 6 * a;
+      g.fillStyle = '#fbf6ea';
+      g.fillRect(-pw / 2 - pad, -ph / 2 - pad, pw + pad * 2, ph + pad * 3.2);
+      g.shadowColor = 'transparent';
+      g.drawImage(photo, -pw / 2, -ph / 2, pw, ph);
+      g.restore();
+    });
   }
 
   private spawnEmber(boost = false) {
@@ -899,6 +1039,7 @@ export class Effects {
           this._hovering = true;
           if (!calm && Math.random() < dt * 14 && this.embers.length < 38) this.spawnEmber(true);
         }
+        this.roomHoverTick(pointer, dt, calm);
       }
     }
 
@@ -915,6 +1056,7 @@ export class Effects {
         this.drawTreeLights(t, calm);
         this.drawHearth(t, dt, calm);
         this.drawPhotoLine(t, calm);
+        this.drawRoomGlow(t, calm);
       }
 
       this.drawSceneProps(scene, t, calm);
@@ -992,7 +1134,7 @@ export class Effects {
   private drawTreeLights(t: number, calm: boolean) {
     const g = this.g;
     const { star, bulbs } = this.room;
-    const boost = 1 + this.treeGlow * 0.75;
+    const boost = 1 + this.treeGlow * 0.75 + (this.roomHoverAmt.tree ?? 0) * 0.9;
     g.save();
     g.globalCompositeOperation = 'lighter';
     if (star) {
@@ -1564,6 +1706,16 @@ export class Effects {
         g.stroke();
         g.fillStyle = '#5b2a26';
         g.fillText(n.text, 0, 3);
+      } else if (n.kind === 'sleep') {
+        // Chữ z của Bông đang ngủ: to dần và lắc nhẹ khi bay lên.
+        g.font = `italic 700 ${Math.round(14 + k * 9)}px "Noto Serif", serif`;
+        g.textAlign = 'center';
+        g.lineWidth = 3;
+        g.strokeStyle = 'rgba(255,250,240,0.9)';
+        g.fillStyle = '#5b2a26';
+        const sx = Math.sin(n.age * 3) * 7;
+        g.strokeText(n.text ?? 'z', sx, 0);
+        g.fillText(n.text ?? 'z', sx, 0);
       } else if (n.kind === 'tune') {
         g.font = '700 22px "Segoe UI", system-ui, sans-serif';
         g.fillStyle = '#8a3a2e';
