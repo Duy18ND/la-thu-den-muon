@@ -32,9 +32,9 @@ const openButton = $<HTMLButtonElement>('open');
 const letter = $<HTMLDialogElement>('letter');
 $('spacer').style.height = `${TOTAL * 72 + 100}vh`;
 const showLetterText = () => {
-  $('letter-name').textContent = `${gift.t} thân mến,`;
+  $('letter-name').textContent = `${gift.t} ơi,`;
   $('letter-text').textContent = gift.l;
-  $('letter-sign').textContent = `Chúc ${gift.t} một mùa Giáng Sinh thật ấm áp và bình an — từ mèo Bông và người gửi lá thư này.`;
+  $('letter-sign').textContent = `Chúc ${gift.t} một mùa Giáng Sinh thật ấm, nhiều tiếng cười — từ Bông (đã hứa bớt leo trèo) và người gửi lá thư này.`;
 };
 
 const formatName = (text: string) => text.replace(/\{ten\}/g, () => gift.t); // dạng hàm: tên có ký tự $ vẫn hiện đúng
@@ -76,11 +76,16 @@ function start() {
     soundBtn.textContent = muted ? '🔇' : '🔊';
     soundBtn.classList.toggle('muted', muted);
   });
+  let dialogHeld = false;
+  let rafId = 0;
+  let renderOneFrame: ((now: number, dt: number) => void) | null = null;
   const resize = (soft = false) => {
     envelope = paintEnvelope(innerWidth, innerHeight, gift.t);
     stage.setEnvelope(envelope.canvas, envelope.stampC, envelope.stampW);
     stage.resize(innerWidth, innerHeight);
     effects.resize(innerWidth, innerHeight, soft);
+    // Nếu vòng lặp nền đang tạm dừng (đang mở hộp thoại), vẽ lại 1 khung để không bị đen nền sau khi đổi cỡ.
+    if (renderOneFrame && !rafId && !document.hidden) renderOneFrame(performance.now(), 0);
   };
   let lastWidth = innerWidth;
   let lastHeight = innerHeight;
@@ -130,7 +135,7 @@ function start() {
   resize();
 
   // Lenis không tự cuộn theo bánh xe: mỗi lần lăn hay vuốt đi đúng một cảnh (xem go/step bên dưới).
-  const lenis = new Lenis({ lerp: calm ? 1 : 0.14, virtualScroll: () => false });
+  const lenis = new Lenis({ lerp: calm ? 1 : 0.16, virtualScroll: () => false });
   const pointer: Pointer = { x: 0, y: 0, vx: 0, vy: 0, active: false, scrolling: false };
   let last = { x: 0, y: 0, time: 0 };
   let mouseNx = 0;
@@ -141,24 +146,42 @@ function start() {
   /** Các chỗ dừng: bìa thư, giữa từng cảnh, rồi cuối truyện (nút mở thư). */
   const stops = [0, ...SCENES.map((_, i) => sceneTargetP(i)), 1];
   let busyUntil = 0;
+  let interruptAt = 0;
+  let reverseAt = 0;
   let heading = 0;
-  const go = (p: number, seconds: number) => {
+  let headingDir: -1 | 0 | 1 = 0;
+  const go = (p: number, seconds: number, dir: -1 | 0 | 1 = 0) => {
     const duration = calm ? 0 : seconds;
+    const now = performance.now();
     heading = p;
-    busyUntil = performance.now() + duration * 1000 + 60;
+    headingDir = dir;
+    busyUntil = now + duration * 1000 + 40;
+    // Cho phép ngắt sớm khi đã đi quá ~42% đoạn chuyển, hoặc đảo chiều gần như tức thì để cuộn không bị cảm giác đơ.
+    interruptAt = now + duration * 420;
+    reverseAt = now + Math.min(200, duration * 220);
     lenis.scrollTo(p * lenis.limit, { duration, immediate: calm, easing: (t) => 0.5 - 0.5 * Math.cos(Math.PI * t) });
   };
-  /** Sang chỗ dừng kế tiếp (1) hoặc trước đó (-1). Đang chuyển cảnh thì bỏ qua để không nhảy hai cảnh. */
+  /** Sang chỗ dừng kế tiếp (1) hoặc trước đó (-1). Có thể ngắt mượt giữa chừng thay vì khóa cứng suốt đoạn chuyển. */
   const step = (dir: 1 | -1) => {
-    if (performance.now() < busyUntil || document.querySelector('dialog[open]')) return;
-    const at = lenis.limit > 0 ? lenis.scroll / lenis.limit : 0;
+    if (document.querySelector('dialog[open]')) return;
+    const now = performance.now();
+    const moving = now < busyUntil;
+    if (moving) {
+      const sameDir = headingDir === dir;
+      if (sameDir && now < interruptAt) return;
+      if (!sameDir && now < reverseAt) return;
+    }
+    const cur = lenis.limit > 0 ? lenis.scroll / lenis.limit : 0;
+    const at = moving && headingDir === dir ? heading : cur;
     const next = dir > 0 ? stops.find((v) => v > at + 0.004) : [...stops].reverse().find((v) => v < at - 0.004);
     if (next === undefined) return;
-    go(next, Math.min(at, next) < stops[1] - 0.004 ? 2.2 : 1.3); // đoạn mở đầu dài hơn, cho kịp xem Bông nhảy vào tem
+    go(next, Math.min(at, next) < stops[1] - 0.004 ? 1.65 : 0.95, dir);
   };
   const inDialog = (target: EventTarget | null) => target instanceof Element && target.closest('dialog') !== null;
-  let wheelAt = 0;
-  let wheelSize = 0;
+  let wheelAccum = 0;
+  let wheelLastAt = 0;
+  let wheelCoolUntil = 0;
+  let wheelPeak = 0;
   let swiped = false;
 
   const move = (x: number, y: number) => {
@@ -183,12 +206,33 @@ function start() {
   addEventListener('wheel', (e) => {
     if (e.ctrlKey || inDialog(e.target)) return; // ctrl + lăn là phóng to; trong hộp thư thì cuộn chữ bình thường
     e.preventDefault();
-    const size = Math.abs(e.deltaY);
-    // Bàn di chuột còn bắn tín hiệu rất lâu sau khi nhấc tay: chỉ tính lượt mới khi đã ngừng một nhịp hoặc lực tăng vọt.
-    const fresh = e.timeStamp - wheelAt > 180 || size > wheelSize * 1.5 + 20;
-    wheelAt = e.timeStamp;
-    wheelSize = size;
-    if (fresh && size >= 4 && size > Math.abs(e.deltaX)) step(e.deltaY > 0 ? 1 : -1);
+    const rawY = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaMode === 2 ? e.deltaY * innerHeight : e.deltaY;
+    const rawX = e.deltaMode === 1 ? e.deltaX * 32 : e.deltaX;
+    const absY = Math.abs(rawY);
+    if (absY <= Math.abs(rawX) || absY < 1) return;
+    const now = performance.now();
+    if (now - wheelLastAt > 260) {
+      wheelAccum = 0;
+      wheelPeak = 0;
+    }
+    wheelLastAt = now;
+    // Bỏ qua đuôi quán tính của trackpad nhưng nhận ngay cú hất mới mạnh hơn để không bị cảm giác đơ.
+    if (now < wheelCoolUntil) {
+      if (absY <= wheelPeak * 1.45 + 18) {
+        wheelPeak = Math.max(wheelPeak * 0.9, absY);
+        return;
+      }
+      wheelCoolUntil = 0;
+      wheelAccum = 0;
+    }
+    wheelAccum += rawY;
+    wheelPeak = Math.max(wheelPeak * 0.9, absY);
+    if (Math.abs(wheelAccum) >= 18) {
+      const dir: 1 | -1 = wheelAccum > 0 ? 1 : -1;
+      wheelAccum = 0;
+      wheelCoolUntil = now + 320;
+      step(dir);
+    }
   }, { passive: false });
   addEventListener('keydown', (e) => {
     if (e.target instanceof Element && e.target.closest('button, a, input, textarea, dialog')) return;
@@ -222,7 +266,7 @@ function start() {
     pointer.scrolling = touchIntent === 'scroll';
     move(t.clientX, t.clientY);
     const dy = touchOrigin.y - t.clientY;
-    if (touchIntent === 'scroll' && !swiped && e.touches.length === 1 && Math.abs(dy) > 36 && !inDialog(e.target)) {
+    if (touchIntent === 'scroll' && !swiped && e.touches.length === 1 && Math.abs(dy) > 26 && !inDialog(e.target)) {
       swiped = true;
       step(dy > 0 ? 1 : -1);
     }
@@ -269,16 +313,33 @@ function start() {
   if (document.readyState === 'complete') allowRestore();
   else addEventListener('load', allowRestore, { once: true });
 
+  const setHold = (on: boolean) => {
+    if (on) {
+      dialogHeld = true;
+      lenis.stop();
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    } else {
+      dialogHeld = Boolean(document.querySelector('dialog[open]'));
+      if (!dialogHeld) {
+        lenis.start();
+        startLoop();
+      }
+    }
+  };
+
   const room = new MemoryRoom({
     stage, effects, sound, gift, calm,
     openLetter: () => openLetter(),
-    hold: (on) => (on ? lenis.stop() : lenis.start()),
+    hold: setHold,
   });
   const secret = new SecretEnding({
     calm,
     name: gift.t,
     portrait: () => stage.portraitArt(ROOM_SCENE),
-    hold: (on) => (on ? lenis.stop() : lenis.start()),
+    hold: setHold,
     onClose: () => effects.celebrate(),
   });
   const roomPrompt = (scenePrompt: string) => {
@@ -289,16 +350,21 @@ function start() {
     return room.count ? `Đã mở ${room.count}/${MEMORY_TOTAL} kỷ niệm · Chạm tấm thiệp để đọc thư` : scenePrompt;
   };
 
+  const hintEl = $('hint');
   let previous = performance.now();
   let previousP = 0;
   let shown = '';
   let shownPrompt = '';
   let shownDone = false;
   let activeStep = -1;
-  const tick = (now: number) => {
+  let lastHovering = false;
+  let lastInStory = false;
+  let lastHintGone = false;
+  let lastOpenHidden = true;
+  let lastStepState = '';
+
+  renderOneFrame = (now: number, dt: number) => {
     lenis.raf(now);
-    const dt = Math.min(0.05, (now - previous) / 1000);
-    previous = now;
     const p = lenis.limit > 0 ? Math.min(1, Math.max(0, lenis.scroll / lenis.limit)) : 0;
     const dp = Math.abs(p - previousP);
     const scrollMoving = Math.abs(lenis.velocity) > 0.08 || dp > 0.00015;
@@ -312,7 +378,10 @@ function start() {
     if (frame.kind === 'move' && frame.a === 4) stage.setBloom(effects.lanternUV());
     stage.render(frame, p, camNx, calm);
     effects.draw(frame, p, pointer, now / 1000, dt, calm, (sceneIdx, u, v, layer) => stage.project(sceneIdx, u, v, p, camNx, calm, layer));
-    document.body.classList.toggle('interactive', effects.hovering);
+    if (effects.hovering !== lastHovering) {
+      lastHovering = effects.hovering;
+      document.body.classList.toggle('interactive', lastHovering);
+    }
     previousP = p;
     pointer.vx *= 0.86;
     pointer.vy *= 0.86;
@@ -351,25 +420,69 @@ function start() {
     }
 
     const inStory = frame.kind === 'hold' || frame.kind === 'move';
-    journey.classList.toggle('show', inStory);
+    if (inStory !== lastInStory) {
+      lastInStory = inStory;
+      journey.classList.toggle('show', inStory);
+    }
     const curScene = frame.kind === 'move' && frame.t > 0.5 ? frame.b : frame.a;
     if (inStory) {
       if (curScene !== activeStep) {
         activeStep = curScene;
         chapterLabel.textContent = `${curScene + 1}/${SCENES.length} · ${SCENES[curScene].title}`;
       }
-      stepButtons.forEach((btn, i) => {
-        btn.classList.toggle('active', i === curScene);
-        btn.classList.toggle('passed', i < curScene);
-        btn.classList.toggle('interacted', effects.sceneDone(i));
-      });
+      let mask = 0;
+      for (let i = 0; i < stepButtons.length; i++) if (effects.sceneDone(i)) mask |= 1 << i;
+      const stepState = `${curScene}:${mask}`;
+      if (stepState !== lastStepState) {
+        lastStepState = stepState;
+        stepButtons.forEach((btn, i) => {
+          btn.classList.toggle('active', i === curScene);
+          btn.classList.toggle('passed', i < curScene);
+          btn.classList.toggle('interacted', Boolean(mask & (1 << i)));
+        });
+      }
     }
 
-    $('hint').classList.toggle('gone', p > 0.01);
-    openButton.hidden = !(frame.kind === 'outro' && frame.t > 0.88);
-    requestAnimationFrame(tick);
+    const hintGone = p > 0.01;
+    if (hintGone !== lastHintGone) {
+      lastHintGone = hintGone;
+      hintEl.classList.toggle('gone', hintGone);
+    }
+    const openHidden = !(frame.kind === 'outro' && frame.t > 0.88);
+    if (openHidden !== lastOpenHidden) {
+      lastOpenHidden = openHidden;
+      openButton.hidden = openHidden;
+    }
   };
-  requestAnimationFrame(tick);
+
+  const tick = (now: number) => {
+    if (document.hidden || dialogHeld) {
+      rafId = 0;
+      return;
+    }
+    const dt = Math.min(0.05, Math.max(0.001, (now - previous) / 1000));
+    previous = now;
+    renderOneFrame?.(now, dt);
+    rafId = requestAnimationFrame(tick);
+  };
+
+  const startLoop = () => {
+    if (rafId || document.hidden || dialogHeld) return;
+    previous = performance.now();
+    rafId = requestAnimationFrame(tick);
+  };
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    } else {
+      startLoop();
+    }
+  });
+  startLoop();
   if (import.meta.env.DEV && params.has('edit')) {
     void import('./edit').then(({ startEdit }) => startEdit(stage, effects, () => (frame.kind === 'move' && frame.t > 0.5 ? frame.b : frame.a)));
   }
@@ -405,17 +518,17 @@ function start() {
     renderKeepsakes();
     letter.showModal();
     letter.scrollTop = 0; // trình duyệt tự cuộn tới nút đầu tiên, trả về đầu thư
-    lenis.stop();
+    setHold(true);
   };
 
   openButton.addEventListener('click', openLetter);
-  letter.addEventListener('close', () => lenis.start());
+  letter.addEventListener('close', () => setHold(false));
   $('letter-close').addEventListener('click', () => letter.close());
   closeOnBackdrop(letter);
   $('replay').addEventListener('click', () => {
     letter.close();
-    lenis.start();
-    go(0, 2.5);
+    setHold(false);
+    go(0, 1.8, -1);
   });
   $('share').addEventListener('click', async () => {
     const button = $('share');

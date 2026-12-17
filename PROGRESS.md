@@ -1,7 +1,32 @@
-# PROGRESS
+# PROGRESS — Noel (`la-thu-den-muon`)
+- **Mode / Stack:** `WEB` · `Vite + TypeScript + Three.js + Lenis + Supabase RPC (no backend)`
+- **Updated:** `2026-12-17 20:32` · **Branch/Commit:** `main` *(đã đẩy bản VIP Pro 3D Tree + cốt truyện Bông nghịch + gói tối ưu mượt Phone/iPad/PC)*
+- **Last Agent:** `Gemini Antigravity (Gemini 4 Neon High)`
+- **Handoff Mode:** `sequential` · **Next Agent:** `User` *(test máy thật trên GitHub Pages + chuẩn bị dữ liệu thật cho Việc 15)*
 
-- **Phase:** toàn bộ mã nguồn dự án **Noel** (`TASK_MODEL` 1–13, `KE_HOACH_CHU_BONG_ANH`, `TASK_CAY_THONG_3D` T1–T4 + T5 Playwright + vá 1 P1/2 P2 + gia cố WebKit 25 vòng + tối ưu `prepare()` mạng chậm) **đã xong và đã commit tại chỗ trên `main`** (chưa push). Chốt tính năng 21/12, tặng 25/12/2026.
-- **Last Completed (17/12/2026):** (1) Commit `32b0220` gom đủ T1–T5 + vá 1 P1/2 P2 + bản gia cố WebKit/iOS của Gemini 4 Carbon High (`acquireRenderer()` thu `1×1` + `AbortController`, chặn `close` trễ trong `src/memory.ts`, xác minh 25 vòng WebKit `390×844` 0 lỗi, `stageContextLost: false`); (2) Gemini 4 Neon High tách `paintLine()` chạy nền không chặn `prepare()` trong `src/memory.ts` (thêm `lineGen` + thu hồi `prevCloud` trong `.finally()`), `npm run build` đạt, WebKit `390×844` xác nhận cây 3D không chờ trễ 8s của ảnh dây lò sưởi, 0 lỗi JS/console; (3) Claude Opus soát chéo `32b0220`+`8dfb386` (`acquireRenderer()`, `AbortController`, `prepare()`/`paintLine()`): không có P0/P1, `npm run build` đạt; còn 1 P2 (thiếu timeout mạng ở `prepare()`) và vài P3 (không bắt `webglcontextlost` khi cây đang mở, album Bông nạp tuần tự); (4) Claude Opus đã vá P2 + P3 #1 trong `src/memory.ts` (chưa commit), `npm run build` + `npm run check` đạt. Còn để ngỏ: `webglcontextlost` khi cây đang mở, hộp ảnh vẫn chờ `prepare()` không giới hạn.
-- **Next Task (Start Here):** (1) Gemini 4 Neon High soát lại bản vá chưa commit trong `src/memory.ts` (`openTree()` chờ `prepare()` tối đa 6s rồi dựng bằng ảnh đang có; album Bông nạp song song, không chặn dây ảnh) + chạy lại 25 vòng WebKit `390×844`, thử chặn mạng Supabase để xác nhận cây không kẹt; rồi commit; (2) Bạn duyệt `git push` lên `main`; (3) Thử iPhone/Android thật trong Zalo và Messenger (mở/đóng cây 3D ~20 lần) để tick T5 & việc 14; (4) Điền dữ liệu thật `src/bong.ts` + `work/bong/` + `work/photos/` + `work/gifts.json`, xóa dòng thử `testalbum2026a01` trên Supabase, chạy `process-photos` → `cloud-albums` → `make-gifts`, đăng Netlify trước 24/12.
-- **Key Active Files:** `docs/TASK_CAY_THONG_3D.md`, `src/tree3d.ts`, `src/roomHover.ts`, `src/memory.ts`, `src/fx.ts`, `src/anim.ts`, `src/style.css`, `src/bong.ts`
-- **Blockers:** Chờ soát chéo Claude (nếu cần), bạn duyệt `git push`, thử trên điện thoại thật (nếu cây 3D không mượt trên iPhone trước 21/12 thì giữ `openTree2D()`); `src/bong.ts` vẫn là chữ giữ chỗ, `work/bong/` và `work/photos/` chưa có ảnh thật, `work/gifts.json` mới có 2 mục thử. Không đưa ảnh hay khóa lên Git.
+## Active Workers & File Locks
+| Agent / Model | Branch / Worktree | Owned Scope (Files/Dirs) | Task | Status |
+| :--- | :--- | :--- | :--- | :--- |
+| *(none — free to claim)* | | | | |
+
+## Tasks & Progress (Nhánh T1–T5 + Chốt quà 25/12: 7/9 xong)
+- [x] **T1–T4 (`docs/TASK_CAY_THONG_3D.md`):** Hover canvas, `roomHover.ts`, cây 3D bản đầu, Claude Opus rà soát & `9e25feb` cap 6s `prepare()`.
+- [x] **T5 Playwright + Vá 1 P1 / 2 P2 + Tối ưu `paintLine()`:** `32b0220`, `8dfb386`, `ALL_PASS` Chromium & WebKit.
+- [x] **Nâng cấp Cây thông 3D VIP Pro Animation (`src/tree3d.ts`, `src/style.css`, `src/memory.ts`):** Camera cận cảnh ~85%, Crane-In ~1,35s, Macro Zoom, 1.080 cành kim 3D `InstancedMesh`, 104 đèn bokeh + 22 đom đóm + 2 dải lụa GLSL, chạm 3 vùng.
+- [x] **Soát chéo WebGL/GLSL độc lập (`Claude Opus 5.5`):** Vá trọn 7 điểm & 25 vòng WebKit `390×844` (`0` lỗi).
+- [x] **Cốt truyện Mèo Bông siêu nghịch + Tối ưu độ mượt toàn diện Phone / iPad / PC (`src/story.ts`, `src/bong.ts`, `src/envelope.ts`, `src/main.ts`, `src/stage.ts`, `src/fx.ts`, `src/secret.ts`, `src/tree3d.ts`, `src/style.css`, `index.html`):** Viết lại toàn bộ lời kể 7 cảnh, bìa phong thư, hồ sơ Bông, hộp thoại phòng kỷ niệm & "Bản kiểm điểm của Bông"; sửa đơ cuộn trackpad/touch (ngắt mượt giữa chừng); dừng vòng lặp nền khi mở hộp thoại/ẩn tab; bỏ 21 canvas placeholder khởi động; bypass `rtA` khi `hold`; nhận diện iPad/tablet cảm ứng (`-m.webp`, DPR `1.5`, tắt `backdrop-filter` trên `pointer: coarse`); offscreen buffer cực quang (0 gradient/frame), sprite đom đóm/glow, gom 1 draw call tuyết, cache `project()`/`hudBox`/pine canvas.
+- [ ] **T5 & Việc 14 — Commit/Push & Thử máy thật:** Bạn duyệt commit + `git push` lên `main` rồi mở trên iPhone/iPad/Android thật trong Zalo & Messenger (~20 vòng mở/đóng cây 3D) *(Bạn thực hiện)*.
+- [ ] **Việc 15 — Dữ liệu thật & Đăng Netlify (trước 24/12):** Điền `src/bong.ts`, bỏ ảnh vào `work/bong/` & `work/photos/`, cập nhật `work/gifts.json`, xóa `testalbum2026a01` trên Supabase, chạy `process-photos` → `cloud-albums` → `make-gifts` *(model fit: `Gemini 4 Neon Medium` + Bạn cung cấp dữ liệu)*.
+
+## Last Completed & Verification
+- `npm run build` (`check-private` + `tsc --noEmit` + `vite build`) đạt (`385ms`, `tree3d` `18,77 kB` gzip).
+- Playwright kiểm thử cả 3 thiết bị (`0` lỗi console/page):
+  - **PC `1440×800` (DPR 2):** `60,0 fps` (`p95 ≤ 16,8 ms`) ở Cảnh 3, 4, 7 & Cây thông 3D; lăn trackpad nhẹ + ngắt giữa chừng chạy mượt (`midY=924 → endY=2189`).
+  - **iPad `820×1180` (touch, DPR 2):** tự dùng `-m.webp` & giới hạn DPR `1,5` (`1230×1770`), `60,0 fps` (`p95 ≤ 16,8 ms`), bìa phong thư không chạm tai Bông.
+  - **Phone WebKit `390×844` (touch, DPR 3):** `-m.webp` & DPR `1,5` (`585×1266`), 5 vòng mở/đóng Cây thông 3D liên tiếp (`stageOk: true`, `errors: []`).
+
+## Next Task (Start Here)
+- Bạn xác nhận duyệt `git commit` + `git push` lên `main` để lấy link thử trực tiếp trên iPhone/iPad/Android thật trong Zalo & Messenger.
+
+## Blockers / Decisions
+- Chờ bạn cho phép `git commit` / `git push`; nếu máy thật quá nóng/khựng trước 21/12 thì lùi về `openTree2D()`. Chưa có dữ liệu/ảnh thật ở `src/bong.ts`, `work/bong/`, `work/photos/`, `work/gifts.json`. Không đưa ảnh hay khóa lên Git.

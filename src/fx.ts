@@ -10,6 +10,7 @@ import { drawIntro } from './intro';
 import { LINE_SLOTS, ROOM_SCENE, type RoomLayout, type SpotId } from './room';
 import { drawCell, startSheets } from './sheet2d';
 import { SoundEngine } from './sound';
+import { isCompactDevice } from './stage';
 import { LANTERN_WISHES, SCENES, moveP, sceneLocal, type Frame } from './story';
 
 export interface Pointer { x: number; y: number; vx: number; vy: number; active: boolean; scrolling?: boolean }
@@ -93,6 +94,63 @@ const STAR_SPRITE: HTMLCanvasElement = (() => {
   return c;
 })();
 
+/** Tạo sprite ánh sáng tròn một lần để thay thế hàng chục createRadialGradient mỗi khung hình. */
+function makeGlowSprite(size: number, stops: [number, string][]): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  if (!g) return c;
+  const mid = size / 2;
+  const grd = g.createRadialGradient(mid, mid, size * 0.04, mid, mid, mid);
+  for (const [pos, col] of stops) grd.addColorStop(pos, col);
+  g.fillStyle = grd;
+  g.fillRect(0, 0, size, size);
+  return c;
+}
+
+const GLOW_WARM = makeGlowSprite(64, [
+  [0, 'rgba(255,232,162,1)'],
+  [0.45, 'rgba(255,208,118,0.42)'],
+  [1, 'rgba(255,196,96,0)'],
+]);
+const GLOW_FIRE = makeGlowSprite(64, [
+  [0, 'rgba(255,208,116,1)'],
+  [0.52, 'rgba(255,142,62,0.42)'],
+  [1, 'rgba(255,120,40,0)'],
+]);
+const FIREFLY_SPRITE = makeGlowSprite(32, [
+  [0, 'rgba(255,250,210,1)'],
+  [0.24, 'rgba(255,224,116,0.92)'],
+  [0.58, 'rgba(255,206,76,0.34)'],
+  [1, 'rgba(255,200,64,0)'],
+]);
+
+/** Dải đứng 1×64 vẽ sẵn cho cực quang Cảnh 4, thay cho ~300 createLinearGradient mỗi khung hình. */
+function makeStripSprite(rgb: string): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = 1;
+  c.height = 64;
+  const g = c.getContext('2d');
+  if (!g) return c;
+  const grd = g.createLinearGradient(0, 0, 0, 64);
+  grd.addColorStop(0, `rgba(${rgb},0)`);
+  grd.addColorStop(0.4, `rgba(${rgb},1)`);
+  grd.addColorStop(1, `rgba(${rgb},0)`);
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 1, 64);
+  return c;
+}
+const AURORA_STRIPS = ['80,255,175', '95,195,255', '195,130,255'].map(makeStripSprite);
+const AURORA_REFL = makeStripSprite('90,235,195');
+
+function drawGlow(g: CanvasRenderingContext2D, sprite: HTMLCanvasElement, x: number, y: number, r: number, alpha: number) {
+  if (alpha <= 0.004 || r <= 0.5) return;
+  const prev = g.globalAlpha;
+  g.globalAlpha = prev * Math.min(1, alpha);
+  g.drawImage(sprite, x - r, y - r, r * 2, r * 2);
+  g.globalAlpha = prev;
+}
+
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * clamp(t, 0, 1);
 const smooth = (x: number) => x * x * (3 - 2 * x);
@@ -142,6 +200,9 @@ export class Effects {
   /** Đếm khung hình chậm; máy yếu thì bỏ nửa số hạt tuyết cho đỡ nặng. */
   private slow = 0;
   private thin = false;
+  private compact = false;
+  private auroraCanvas = document.createElement('canvas');
+  private auroraCtx: CanvasRenderingContext2D | null = null;
   private leaves: Leaf[] = [];
   private branches: Branch[] = [];
   private embers: Ember[] = [];
@@ -227,6 +288,9 @@ export class Effects {
     private actors: ActorHost,
   ) {
     this.g = canvas.getContext('2d')!;
+    this.auroraCanvas.width = 144;
+    this.auroraCanvas.height = 80;
+    this.auroraCtx = this.auroraCanvas.getContext('2d');
     const r = seeded(91);
     this.winSnow = Array.from({ length: 34 }, () => ({
       x: r(),
@@ -239,18 +303,19 @@ export class Effects {
 
   /** soft: chỉ chiều cao đổi chút ít (thanh địa chỉ điện thoại), giữ nguyên tuyết, lá và chim đang bay. */
   resize(w: number, h: number, soft = false) {
-    // Điện thoại (cạnh ngắn dưới 700) vẽ ở tỉ lệ 1,5 như cảnh 3D: ít hơn 44% điểm ảnh, nhìn vẫn nét.
-    const small = Math.min(w, h) < 700;
-    const dpr = Math.min(devicePixelRatio, small ? 1.5 : 2);
+    // Điện thoại và máy tính bảng cảm ứng (iPad, tablet) vẽ ở tỉ lệ 1,5 như cảnh 3D: ít hơn 44% điểm ảnh, nhìn vẫn nét.
+    const compact = isCompactDevice(w, h);
+    this.compact = compact;
+    const dpr = Math.min(devicePixelRatio, compact ? 1.5 : 2);
     this.w = w;
     this.h = h;
-    this.canvas.width = w * dpr;
-    this.canvas.height = h * dpr;
+    this.canvas.width = Math.round(w * dpr);
+    this.canvas.height = Math.round(h * dpr);
     this.g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.g.imageSmoothingQuality = 'high';
-    if (!soft) this.scatter(w, h, small);
+    this.g.imageSmoothingQuality = compact ? 'medium' : 'high';
+    if (!soft) this.scatter(w, h, compact);
     // Cành thông viền gọn hai góc trên để không đè lên lời kể giữa trời.
-    const len = Math.min(w, h) * (small ? 0.34 : 0.31);
+    const len = Math.min(w, h) * (compact ? 0.34 : 0.31);
     const sway = (i: number) => ({ bend: (soft && this.branches[i]?.bend) || 0, vel: (soft && this.branches[i]?.vel) || 0 });
     this.branches = [
       { x: -12, y: h * 0.045, dir: 1, angle: 0.24, len, ...sway(0), seed: 7 },
@@ -788,6 +853,8 @@ export class Effects {
   /** Quầng sáng ấm quanh vật đang rê chuột. */
   private drawRoomGlow(t: number, calm: boolean) {
     const g = this.g;
+    g.save();
+    g.globalCompositeOperation = 'lighter';
     for (const id of ROOM_GLOW) {
       const a = this.roomHoverAmt[id] ?? 0;
       if (a < 0.02) continue;
@@ -797,16 +864,9 @@ export class Effects {
       const cy = pt.y - (id === 'trunk' ? area.h * tall * 0.2 : 0);
       const r = Math.max(area.w, area.h) * tall * 0.62;
       const pulse = calm ? 1 : 0.88 + 0.12 * Math.sin(t * 3.1);
-      g.save();
-      g.globalCompositeOperation = 'lighter';
-      const glow = g.createRadialGradient(pt.x, cy, r * 0.08, pt.x, cy, r);
-      glow.addColorStop(0, `rgba(255,226,150,${(0.4 * a * pulse).toFixed(3)})`);
-      glow.addColorStop(0.55, `rgba(255,206,120,${(0.16 * a * pulse).toFixed(3)})`);
-      glow.addColorStop(1, 'rgba(255,200,110,0)');
-      g.fillStyle = glow;
-      g.fillRect(pt.x - r, cy - r, r * 2, r * 2);
-      g.restore();
+      drawGlow(g, GLOW_WARM, pt.x, cy, r, 0.44 * a * pulse);
     }
+    g.restore();
   }
 
   wakeCat() {
@@ -899,8 +959,8 @@ export class Effects {
 
   draw(frame: Frame, p: number, pointer: Pointer, t: number, dt: number, calm: boolean, project: ProjectFn) {
     this.lastProject = project;
-    this.slow = dt > 0.03 ? this.slow + 1 : Math.max(0, this.slow - 1);
-    if (this.slow > 60) this.thin = true;
+    this.slow = dt > 0.025 ? this.slow + 1 : Math.max(0, this.slow - 1);
+    if (this.slow > 45) this.thin = true;
     const g = this.g;
     g.clearRect(0, 0, this.w, this.h);
     if (frame.kind === 'intro') drawIntro(g, this.cat, { w: this.w, h: this.h, t: frame.t, time: t, dt, calm });
@@ -1083,14 +1143,16 @@ export class Effects {
       g.globalAlpha = 0.88;
       g.fillStyle = '#ffffff';
       const flakes = this.thin ? this.snow.length >> 1 : this.snow.length;
+      // Gom toàn bộ hạt tuyết vào một đường vẽ duy nhất (1 lệnh fill thay vì 230 lệnh).
+      g.beginPath();
       for (let i = 0; i < flakes; i++) {
         const f = this.snow[i];
         this.push(f, pointer, dt, 5);
         this.drift(f, t, dt);
-        g.beginPath();
+        g.moveTo(f.x + f.r, f.y);
         g.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        g.fill();
       }
+      g.fill();
       g.globalAlpha = inside;
       if (inside > 0) for (const [i, l] of this.leaves.entries()) {
         this.push(l, pointer, dt, 9);
@@ -1115,18 +1177,25 @@ export class Effects {
     for (const q of [b, c, d]) g.lineTo(q.x, q.y);
     g.clip();
     g.fillStyle = 'rgba(242,248,255,0.85)';
+    const scale = clamp(a.scale, 0.6, 1.1);
+    g.beginPath();
     for (const f of this.winSnow) {
       if (!calm) {
         f.y += f.speed * dt;
         if (f.y > 1) { f.y = 0; f.x = Math.random(); }
       }
       const x = f.x + Math.sin(t * 1.4 + f.drift) * 0.02;
-      const top = { x: lerp(a.x, b.x, x), y: lerp(a.y, b.y, x) };
-      const low = { x: lerp(d.x, c.x, x), y: lerp(d.y, c.y, x) };
-      g.beginPath();
-      g.arc(lerp(top.x, low.x, f.y), lerp(top.y, low.y, f.y), f.r * clamp(a.scale, 0.6, 1.1), 0, Math.PI * 2);
-      g.fill();
+      const topX = lerp(a.x, b.x, x);
+      const topY = lerp(a.y, b.y, x);
+      const lowX = lerp(d.x, c.x, x);
+      const lowY = lerp(d.y, c.y, x);
+      const fx = lerp(topX, lowX, f.y);
+      const fy = lerp(topY, lowY, f.y);
+      const fr = f.r * scale;
+      g.moveTo(fx + fr, fy);
+      g.arc(fx, fy, fr, 0, Math.PI * 2);
     }
+    g.fill();
     g.restore();
   }
 
@@ -1140,24 +1209,21 @@ export class Effects {
     if (star) {
       const at = this.lastProject(ROOM_SCENE, ...star);
       const r = (30 + (calm ? 0 : Math.sin(t * 2.6) * 5)) * at.scale * boost;
-      const glow = g.createRadialGradient(at.x, at.y, 2, at.x, at.y, r);
-      glow.addColorStop(0, `rgba(255,236,160,${Math.min(0.75, 0.4 * boost).toFixed(3)})`);
-      glow.addColorStop(1, 'rgba(255,220,110,0)');
-      g.fillStyle = glow;
-      g.fillRect(at.x - r, at.y - r, r * 2, r * 2);
+      drawGlow(g, GLOW_WARM, at.x, at.y, r, Math.min(0.8, 0.44 * boost));
     }
-    bulbs.forEach(([u, v], i) => {
+    for (let i = 0; i < bulbs.length; i++) {
+      const [u, v] = bulbs[i];
       const pt = this.lastProject(ROOM_SCENE, u, v);
       const tw = calm ? 0.65 : 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(t * (2.4 + (i % 3) * 0.7) + i * 1.7));
       const r = (8 + tw * 8) * Math.min(1.1, pt.scale) * boost;
-      const glow = g.createRadialGradient(pt.x, pt.y, 1, pt.x, pt.y, r);
-      glow.addColorStop(0, BULB_COLORS[i % BULB_COLORS.length]);
-      glow.addColorStop(0.4, `rgba(255,214,120,${(0.32 * tw * boost).toFixed(3)})`);
-      glow.addColorStop(1, 'rgba(255,200,90,0)');
-      g.globalAlpha = 0.75;
-      g.fillStyle = glow;
-      g.fillRect(pt.x - r, pt.y - r, r * 2, r * 2);
-    });
+      drawGlow(g, GLOW_WARM, pt.x, pt.y, r, Math.min(0.85, 0.45 * tw * boost));
+      g.fillStyle = BULB_COLORS[i % BULB_COLORS.length];
+      g.globalAlpha = 0.75 * tw;
+      g.beginPath();
+      g.arc(pt.x, pt.y, Math.max(1.4, r * 0.16), 0, Math.PI * 2);
+      g.fill();
+      g.globalAlpha = 1;
+    }
     g.restore();
   }
 
@@ -1193,11 +1259,7 @@ export class Effects {
         const subtle = p.hover > 0.05 || p.anim > 0.05;
         const pulse = (subtle ? 0.2 : 0.1) + 0.08 * Math.sin(t * 2.6 + p.u * 10) + p.hover * 0.34 + p.anim * 0.38;
         const rad = h * (0.55 + p.hover * 0.25 + p.anim * 0.28);
-        const glow = g.createRadialGradient(pt.x, pt.y, 3, pt.x, pt.y, rad);
-        glow.addColorStop(0, `rgba(255,230,156,${Math.min(0.7, pulse).toFixed(3)})`);
-        glow.addColorStop(1, 'rgba(255,230,156,0)');
-        g.fillStyle = glow;
-        g.fillRect(pt.x - rad, pt.y - rad, rad * 2, rad * 2);
+        drawGlow(g, GLOW_WARM, pt.x, pt.y, rad, Math.min(0.7, pulse));
         if (!p.seen) this.drawInviteStar(pt.x, pt.y, t, calm, idx * 1.3, 34);
         return;
       }
@@ -1207,11 +1269,7 @@ export class Effects {
 
       const haloA = p.hover * 0.32 + p.anim * 0.36;
       if (haloA > 0.02) {
-        const glow = g.createRadialGradient(0, 0, 4, 0, 0, h * 0.9);
-        glow.addColorStop(0, `rgba(255,224,142,${Math.min(0.6, haloA).toFixed(3)})`);
-        glow.addColorStop(1, 'rgba(255,224,142,0)');
-        g.fillStyle = glow;
-        g.fillRect(-h, -h, h * 2, h * 2);
+        drawGlow(g, GLOW_WARM, 0, 0, h * 0.9, Math.min(0.6, haloA));
       }
 
       if (p.kind === 'bells') {
@@ -1395,20 +1453,12 @@ export class Effects {
     }
 
     if (scene === 2 && this.swarm.length > 0) {
-      const glow = this.g.createRadialGradient(x, ground - 48 * scale, 10, x, ground - 48 * scale, 155 * scale);
-      glow.addColorStop(0, 'rgba(255,224,130,0.28)');
-      glow.addColorStop(1, 'rgba(255,224,130,0)');
-      this.g.fillStyle = glow;
-      this.g.fillRect(x - 160 * scale, ground - 210 * scale, 320 * scale, 260 * scale);
+      drawGlow(this.g, GLOW_WARM, x, ground - 48 * scale, 155 * scale, 0.3);
     }
 
     if (this.catHover > 0.02 || this.catHappy > 0.05) {
       const a = Math.max(this.catHover * 0.22, this.catHappy * 0.3);
-      const aura = this.g.createRadialGradient(x, ground - 44 * scale, 10, x, ground - 44 * scale, 94 * scale);
-      aura.addColorStop(0, `rgba(255,232,168,${a.toFixed(3)})`);
-      aura.addColorStop(1, 'rgba(255,232,168,0)');
-      this.g.fillStyle = aura;
-      this.g.fillRect(x - 98 * scale, ground - 140 * scale, 196 * scale, 172 * scale);
+      drawGlow(this.g, GLOW_WARM, x, ground - 44 * scale, 94 * scale, a);
     }
 
     const stepped = this.cat.draw(this.g, {
@@ -1520,12 +1570,7 @@ export class Effects {
     const pulse = calm ? 1 : 0.94 + Math.sin(t * 7.5) * 0.06;
 
     const reach = tall * 2.5 * boost;
-    const glow = g.createRadialGradient(x, y, 10, x, y + tall * 0.6, reach);
-    glow.addColorStop(0, `rgba(255,205,110,${(0.32 * pulse * boost).toFixed(3)})`);
-    glow.addColorStop(0.55, `rgba(255,140,60,${(0.12 * pulse).toFixed(3)})`);
-    glow.addColorStop(1, 'rgba(255,120,40,0)');
-    g.fillStyle = glow;
-    g.fillRect(x - reach, y - reach, reach * 2, reach * 2.4);
+    drawGlow(g, GLOW_FIRE, x, y + tall * 0.25, reach, 0.34 * pulse * boost);
 
     if (ART.flames.every(ready)) {
       const img = ART.flames[Math.floor(t * (calm ? 2 : 7)) % ART.flames.length];
@@ -1558,11 +1603,7 @@ export class Effects {
     g.translate(x, y);
     if (shimmer || this.letterHover > 0.05) {
       const pulse = 0.24 + 0.16 * Math.sin(t * 3.2) + this.letterHover * 0.3;
-      const glow = g.createRadialGradient(0, -4, 3, 0, -4, (40 + this.letterHover * 14) * scale);
-      glow.addColorStop(0, `rgba(255,222,140,${pulse.toFixed(3)})`);
-      glow.addColorStop(1, 'rgba(255,222,140,0)');
-      g.fillStyle = glow;
-      g.fillRect(-54 * scale, -56 * scale, 108 * scale, 108 * scale);
+      drawGlow(g, GLOW_WARM, 0, -4, (40 + this.letterHover * 14) * scale, pulse);
     }
     g.fillStyle = 'rgba(56,74,110,0.22)';
     g.beginPath();
@@ -1622,11 +1663,7 @@ export class Effects {
     this.letterPos = { x, y, visible: true };
     g.save();
     g.translate(x, y);
-    const glow = g.createRadialGradient(0, 0, 4, 0, 0, (44 + this.letterHover * 14) * scale);
-    glow.addColorStop(0, this.interacted[1] || this.letterHover > 0.1 ? 'rgba(255,230,150,0.48)' : 'rgba(255,244,210,0.28)');
-    glow.addColorStop(1, 'rgba(255,230,150,0)');
-    g.fillStyle = glow;
-    g.fillRect(-60 * scale, -60 * scale, 120 * scale, 120 * scale);
+    drawGlow(g, GLOW_WARM, 0, 0, (44 + this.letterHover * 14) * scale, this.interacted[1] || this.letterHover > 0.1 ? 0.5 : 0.3);
     if (ART.letters.every(ready)) {
       const img = ART.letters[Math.floor(t * 7) % ART.letters.length];
       const h = 42 * scale * (1 + this.letterHover * 0.08);
@@ -1757,7 +1794,7 @@ export class Effects {
     const img = ART.branch;
     const width = b.len * 1.15;
     const height = (width * img.naturalHeight) / img.naturalWidth;
-    const slices = 28;
+    const slices = this.compact ? 14 : 18;
     const sw = img.naturalWidth / slices;
     g.save();
     g.translate(b.x, b.y);
@@ -1828,32 +1865,34 @@ export class Effects {
 
   private aurora(t: number, strength: number, baseAlpha: number, pointer: Pointer) {
     const g = this.g;
+    const ac = this.auroraCtx;
+    if (!ac) return;
+    const aw = this.auroraCanvas.width;
+    const ah = this.auroraCanvas.height;
+    ac.clearRect(0, 0, aw, ah);
+    ac.globalCompositeOperation = 'lighter';
+    const px = pointer.active && pointer.y < this.h * 0.5 ? (pointer.x / Math.max(1, this.w)) * aw : -1e4;
+    for (let i = 0; i < AURORA_STRIPS.length; i++) {
+      const strip = AURORA_STRIPS[i];
+      for (let x = 0; x < aw; x += 4) {
+        const wx = (x / aw) * this.w;
+        const hoverBoost = px >= 0 ? clamp(1 - Math.abs(x - px) / (aw * 0.22), 0, 1) * 0.22 : 0;
+        const y = ah * (0.12 + i * 0.048) + Math.sin(wx * 0.006 + t * 0.65 + i * 2) * ah * 0.05;
+        const len = ah * (0.14 + 0.06 * Math.sin(wx * 0.02 + t + i)) * (0.85 + strength * 0.4 + hoverBoost);
+        ac.globalAlpha = Math.min(1, 0.14 + strength * 0.14 + hoverBoost);
+        ac.drawImage(strip, x, y, 5, len);
+      }
+    }
+    ac.globalCompositeOperation = 'source-over';
+    ac.globalAlpha = 1;
+
     g.save();
     g.globalAlpha = baseAlpha * strength;
     g.globalCompositeOperation = 'lighter';
-    ['80,255,175', '95,195,255', '195,130,255'].forEach((c, i) => {
-      for (let x = 0; x <= this.w; x += 14) {
-        const hoverBoost = pointer.active && pointer.y < this.h * 0.5
-          ? clamp(1 - Math.abs(x - pointer.x) / (this.w * 0.22), 0, 1) * 0.22
-          : 0;
-        const y = this.h * (0.12 + i * 0.048) + Math.sin(x * 0.006 + t * 0.65 + i * 2) * this.h * 0.05;
-        const len = this.h * (0.14 + 0.06 * Math.sin(x * 0.02 + t + i)) * (0.85 + strength * 0.4 + hoverBoost);
-        const grd = g.createLinearGradient(0, y, 0, y + len);
-        grd.addColorStop(0, `rgba(${c},0)`);
-        grd.addColorStop(0.4, `rgba(${c},${(0.14 + strength * 0.14 + hoverBoost).toFixed(3)})`);
-        grd.addColorStop(1, `rgba(${c},0)`);
-        g.fillStyle = grd;
-        g.fillRect(x, y, 15, len);
-      }
-    });
+    g.drawImage(this.auroraCanvas, 0, 0, this.w, this.h);
     if (strength > 0.55) {
-      const refl = g.createLinearGradient(0, this.h * 0.62, 0, this.h * 0.78);
-      const a = (strength - 0.55) * 0.28;
-      refl.addColorStop(0, 'rgba(90,235,195,0)');
-      refl.addColorStop(0.5, `rgba(90,235,195,${a.toFixed(3)})`);
-      refl.addColorStop(1, 'rgba(90,235,195,0)');
-      g.fillStyle = refl;
-      g.fillRect(0, this.h * 0.62, this.w, this.h * 0.16);
+      g.globalAlpha = baseAlpha * strength * (strength - 0.55) * 0.28;
+      g.drawImage(AURORA_REFL, 0, this.h * 0.62, this.w, this.h * 0.16);
     }
     g.restore();
   }
@@ -1862,9 +1901,7 @@ export class Effects {
     const g = this.g;
     const r = seeded(77);
     g.save();
-    g.fillStyle = '#ffe58a';
-    g.shadowColor = '#ffd34d';
-    g.shadowBlur = 14;
+    g.globalCompositeOperation = 'lighter';
     for (let i = 0; i < 24; i++) {
       let x = r() * this.w + Math.sin(t * 0.7 + i) * (calm ? 6 : 24);
       let y = this.h * (0.32 + r() * 0.52) + Math.cos(t * 0.9 + i * 2) * (calm ? 4 : 18);
@@ -1876,9 +1913,8 @@ export class Effects {
           y = lerp(y, pointer.y, pull);
         }
       }
-      g.beginPath();
-      g.arc(x, y, 1.5 + Math.abs(Math.sin(t * 2 + i)) * 1.8, 0, Math.PI * 2);
-      g.fill();
+      const rad = (1.5 + Math.abs(Math.sin(t * 2 + i)) * 1.8) * 4.4;
+      g.drawImage(FIREFLY_SPRITE, x - rad, y - rad, rad * 2, rad * 2);
     }
     const cb = this.cat.bounds;
     for (const b of this.swarm) {
@@ -1886,9 +1922,8 @@ export class Effects {
       const orbitY = cb.y - 18 + Math.sin(t * 1.1 + b.phase) * 44;
       b.x += (lerp(b.tx, orbitX, 0.45) - b.x) * Math.min(1, dt * 2.2);
       b.y += (lerp(b.ty, orbitY, 0.45) - b.y) * Math.min(1, dt * 2.2);
-      g.beginPath();
-      g.arc(b.x, b.y, b.size * (0.75 + 0.35 * Math.sin(t * 4 + b.phase)), 0, Math.PI * 2);
-      g.fill();
+      const rad = b.size * (0.75 + 0.35 * Math.sin(t * 4 + b.phase)) * 4.4;
+      g.drawImage(FIREFLY_SPRITE, b.x - rad, b.y - rad, rad * 2, rad * 2);
     }
     g.restore();
   }
@@ -1955,12 +1990,7 @@ export class Effects {
         const before = g.globalAlpha;
         const haloStrength = Math.max(v, hv * 0.55);
         if (haloStrength > 0.01) {
-          const halo = g.createRadialGradient(0, bodyY, s.r * 0.5, 0, bodyY, s.r * 3.5);
-          halo.addColorStop(0, `rgba(255,178,64,${(0.62 * haloStrength).toFixed(3)})`);
-          halo.addColorStop(0.45, `rgba(255,178,64,${(0.22 * haloStrength).toFixed(3)})`);
-          halo.addColorStop(1, 'rgba(255,178,64,0)');
-          g.fillStyle = halo;
-          g.fillRect(-s.r * 3.5, bodyY - s.r * 3.5, s.r * 7, s.r * 7);
+          drawGlow(g, GLOW_FIRE, 0, bodyY, s.r * 3.5, 0.65 * haloStrength);
         }
         g.drawImage(ART.lanternOff, -width / 2, topOffset, width, height);
         const litVis = Math.max(v, hv * 0.35);

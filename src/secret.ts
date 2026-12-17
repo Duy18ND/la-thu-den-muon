@@ -5,6 +5,7 @@
 import { clipFrame, clipLength } from './anim';
 import { ROOM } from './room';
 import { drawCell } from './sheet2d';
+import { isCompactDevice } from './stage';
 import { SECRET } from './story';
 
 type Project = (u: number, v: number) => { x: number; y: number; scale: number };
@@ -34,6 +35,8 @@ export class SecretEnding {
   private tappedAt = -1;
   private size = 0;
   private lanterns = false;
+  private hudBox = { key: '', left: 0, right: 0, bottom: 0 };
+  private lastTransform = '';
 
   constructor(private o: SecretOptions) {
     try { this.lanterns = sessionStorage.getItem(STORE) === '1'; } catch { /* không lưu được: thắp lại là xong */ }
@@ -98,17 +101,25 @@ export class SecretEnding {
     const size = Math.round(Math.max(64, at.scale * 720 * (port ? 0.09 : 0.17)));
     if (size !== this.size) {
       this.size = size;
-      const dpr = Math.min(devicePixelRatio, 2);
+      const dpr = Math.min(devicePixelRatio, isCompactDevice() ? 1.5 : 2);
       this.button.style.width = this.button.style.height = `${size}px`;
-      this.canvas.width = this.canvas.height = size * dpr;
+      this.canvas.width = this.canvas.height = Math.round(size * dpr);
       this.canvas.getContext('2d')!.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
-    // Không để sao trôi khỏi màn hình hay nấp sau lời kể.
+    // Không để sao trôi khỏi màn hình hay nấp sau lời kể; cache khung HUD theo cỡ màn hình để không ép Reflow mỗi frame.
     const x = Math.min(innerWidth - size / 2, Math.max(size / 2, at.x));
-    const hud = document.getElementById('story-hud')!.getBoundingClientRect();
-    const covered = x + size / 2 > hud.left && x - size / 2 < hud.right;
-    const y = covered ? Math.max(at.y, hud.bottom + size / 2) : at.y;
-    this.button.style.transform = `translate(${(x - size / 2).toFixed(1)}px,${(y - size / 2).toFixed(1)}px)`;
+    const key = `${innerWidth}x${innerHeight}`;
+    if (this.hudBox.key !== key) {
+      const hud = document.getElementById('story-hud')!.getBoundingClientRect();
+      this.hudBox = { key, left: hud.left, right: hud.right, bottom: hud.bottom };
+    }
+    const covered = x + size / 2 > this.hudBox.left && x - size / 2 < this.hudBox.right;
+    const y = covered ? Math.max(at.y, this.hudBox.bottom + size / 2) : at.y;
+    const css = `translate(${(x - size / 2).toFixed(1)}px,${(y - size / 2).toFixed(1)}px)`;
+    if (css !== this.lastTransform) {
+      this.lastTransform = css;
+      this.button.style.transform = css;
+    }
 
     const g = this.canvas.getContext('2d')!;
     g.clearRect(0, 0, size, size);

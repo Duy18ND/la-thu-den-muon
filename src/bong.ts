@@ -20,16 +20,16 @@ export interface BongProfile {
 
 export const BONG_PROFILE: BongProfile = {
   name: 'Mèo Bông',
-  tagline: 'Người đưa thư nhỏ hay ngủ quên bên lò sưởi',
+  tagline: 'Chuyên gia leo trèo, thủ phạm hay khều đồ và người đưa thư bất đắc dĩ',
   facts: [
     { label: 'Tuổi', value: 'Đang cập nhật' },
     { label: 'Màu lông', value: 'Trắng muốt như tuyết đêm Noel' },
-    { label: 'Tính nết', value: 'Hiền, hay tò mò và thích chui chỗ ấm' },
-    { label: 'Món thích', value: 'Cacao ấm, cá nhỏ và giấc ngủ trưa dài' },
+    { label: 'Tính nết', value: 'Siêu nghịch, thấy chỗ cao là leo, thấy đồ đung đưa là khều — nhưng nựng một cái là gừ gừ ngay' },
+    { label: 'Sở trường', value: 'Leo nóc tủ, trốn đi hóng gió, phá đồ trang trí Noel rồi hết pin ngủ khò bên lò sưởi' },
   ],
   memories: [
-    'Đêm đông nào Bông cũng thích cuộn tròn ngay tấm thảm trước lò sưởi, đợi người nhà về mới chịu mở mắt.',
-    'Hôm nay Bông mang một lá thư đi khắp bảy chặng đường tuyết để gửi tận tay bạn.',
+    'Chỉ cần rời mắt ba giây là thấy Bông đang chễm chệ ở chỗ cao nhất trong nhà, mặt tỉnh bơ như không có chuyện gì xảy ra.',
+    'Đêm Noel này Bông lỡ tha lá thư đi quậy khắp bảy chặng đường tuyết, nhưng cuối cùng vẫn mang về tận tay bạn không rách góc nào.',
   ],
-  illustratedNote: 'Bông trong chuyến đi đêm Noel.',
+  illustratedNote: 'Chân dung “đại ca leo trèo” trong chuyến phi vụ đêm Noel.',
 };

@@ -6,16 +6,16 @@
     <meta name="robots" content="noindex" />
     <title>Lá Thư Đến Muộn</title>
     <link rel="icon" href="data:," />
-    <!-- Ảnh cảnh 1 tải ngay song song với mã, không đợi phông chữ. Điện thoại (cạnh ngắn dưới 700) dùng bản -m. -->
-    <!-- Màn dựng đứng dùng tranh dọc, một lớp. Điều kiện phải khớp loadRealArt() trong src/stage.ts. -->
-    <link rel="preload" as="image" href="assets/s1-scene-9x16-m.webp" media="(max-width: 699px) and (orientation: portrait)" fetchpriority="high" />
-    <link rel="preload" as="image" href="assets/s1-scene-9x16.webp" media="(min-width: 700px) and (orientation: portrait)" fetchpriority="high" />
-    <link rel="preload" as="image" href="assets/s1-scene-16x9-m.webp" media="(max-height: 699px) and (orientation: landscape)" fetchpriority="high" />
-    <link rel="preload" as="image" href="assets/s1-mid-m.webp" media="(max-height: 699px) and (orientation: landscape)" />
-    <link rel="preload" as="image" href="assets/s1-near-m.webp" media="(max-height: 699px) and (orientation: landscape)" />
-    <link rel="preload" as="image" href="assets/s1-scene-16x9.webp" media="(min-height: 700px) and (orientation: landscape)" fetchpriority="high" />
-    <link rel="preload" as="image" href="assets/s1-mid.webp" media="(min-height: 700px) and (orientation: landscape)" />
-    <link rel="preload" as="image" href="assets/s1-near.webp" media="(min-height: 700px) and (orientation: landscape)" />
+    <!-- Ảnh cảnh 1 tải ngay song song với mã, không đợi phông chữ. Điện thoại và máy tính bảng cảm ứng dùng bản -m. -->
+    <!-- Màn dựng đứng dùng tranh dọc, một lớp. Điều kiện phải khớp isCompactDevice() và loadRealArt() trong src/stage.ts. -->
+    <link rel="preload" as="image" href="assets/s1-scene-9x16-m.webp" media="(orientation: portrait) and (max-width: 699px), (orientation: portrait) and (pointer: coarse) and (max-width: 1024px)" fetchpriority="high" />
+    <link rel="preload" as="image" href="assets/s1-scene-9x16.webp" media="(orientation: portrait) and (min-width: 700px) and (pointer: fine), (orientation: portrait) and (min-width: 1025px)" fetchpriority="high" />
+    <link rel="preload" as="image" href="assets/s1-scene-16x9-m.webp" media="(orientation: landscape) and (max-height: 699px), (orientation: landscape) and (pointer: coarse) and (max-height: 1024px)" fetchpriority="high" />
+    <link rel="preload" as="image" href="assets/s1-mid-m.webp" media="(orientation: landscape) and (max-height: 699px), (orientation: landscape) and (pointer: coarse) and (max-height: 1024px)" />
+    <link rel="preload" as="image" href="assets/s1-near-m.webp" media="(orientation: landscape) and (max-height: 699px), (orientation: landscape) and (pointer: coarse) and (max-height: 1024px)" />
+    <link rel="preload" as="image" href="assets/s1-scene-16x9.webp" media="(orientation: landscape) and (min-height: 700px) and (pointer: fine), (orientation: landscape) and (min-height: 1025px)" fetchpriority="high" />
+    <link rel="preload" as="image" href="assets/s1-mid.webp" media="(orientation: landscape) and (min-height: 700px) and (pointer: fine), (orientation: landscape) and (min-height: 1025px)" />
+    <link rel="preload" as="image" href="assets/s1-near.webp" media="(orientation: landscape) and (min-height: 700px) and (pointer: fine), (orientation: landscape) and (min-height: 1025px)" />
   </head>
   <body>
     <canvas id="stage" aria-hidden="true"></canvas>

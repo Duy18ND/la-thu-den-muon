@@ -342,11 +342,11 @@ export class MemoryRoom {
     } else if (id === 'stocking') {
       this.visit('stocking');
       this.openNote('Đôi tất đỏ', 'stocking', [[0, 0.5], [1, 0.16], [2, 0.2], [1, 0.16], [0, 0.16], [6, 2.4]],
-        `Chiếc bên trái đựng một điều ước: mong ${name} mùa đông này không lạnh tay.\nChiếc bên phải đựng thêm một điều nữa: mong chuyện lành luôn gõ cửa nhà ${name}.`);
+        `Chiếc bên trái (chỗ Bông suýt trèo lên kéo xuống) đựng một điều ước: mong ${name} mùa đông này không lạnh tay.\nChiếc bên phải đựng thêm một điều nữa: mong chuyện lành luôn gõ cửa nhà ${name}.`);
     } else if (id === 'cocoa') {
       this.visit('cocoa');
       this.openNote('Cốc cacao nóng', 'cocoa', SHEETS.cocoa.idle,
-        `Vẫn còn nóng đấy, ${name} thổi nhẹ rồi hẵng uống.\nTối nay được phép ngồi yên, không cần làm gì thêm.`);
+        `Bông vừa định thò chân khều thử nhưng nóng quá rụt lại rồi.\n${name} thổi nhẹ rồi uống nhé — tối nay được phép ngồi yên, không cần làm gì thêm.`);
     }
   }
 
@@ -423,6 +423,21 @@ export class MemoryRoom {
         onVisitKeepsake: (k, i) => {
           this.visit(k.id);
           this.o.sound.lantern(i);
+        },
+        onStarChime: () => {
+          this.o.sound.bell(0.55);
+          this.o.sound.firefly();
+        },
+        onTreeRustle: () => {
+          this.o.sound.snowShake();
+          this.o.sound.firefly();
+        },
+        onGiftChime: () => {
+          this.o.sound.bell(0.42);
+          this.o.sound.firefly();
+        },
+        onContextLost: () => {
+          if (!cancelled && this.dialog.open) this.openTree2D();
         },
       });
       if (cleanup) {

@@ -15,6 +15,21 @@ const LAYERS: LayerName[] = ['scene', 'mid', 'near'];
 const PORTRAIT_ART = new Set([0, 1, 2, 3, 4, 5, 6]);
 /** Màn hình dựng đứng, cả điện thoại lẫn máy tính bảng. Cỡ máy chỉ quyết định dùng bản nhẹ -m hay bản đủ nét. */
 export const isPortrait = () => innerHeight > innerWidth;
+/** Điện thoại hoặc máy tính bảng cảm ứng (iPad, tablet): dùng bản nhẹ -m (~7,9 MB VRAM) và giới hạn DPR 1,5. */
+export const isCompactDevice = (w = innerWidth, h = innerHeight) =>
+  Math.min(w, h) < 700 || (matchMedia('(pointer: coarse)').matches && Math.min(w, h) <= 1024);
+
+/** Canvas 1×1 nhẹ làm texture tạm trước khi ảnh thật tải xong — tránh vẽ 21 canvas 1280×720 lúc mở trang. */
+function pixelCanvas(fill?: string): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = c.height = 1;
+  if (fill) {
+    const g = c.getContext('2d')!;
+    g.fillStyle = fill;
+    g.fillRect(0, 0, 1, 1);
+  }
+  return c;
+}
 /** Phòng kỷ niệm: tranh dọc trên màn rộng (iPad) bị cắt trên dưới, kéo tranh lên để mốc v này vẫn nằm ở mép dưới, vật trên sàn không rơi ra ngoài. */
 const FLOOR_V = 0.93;
 const FOV = 45;
@@ -185,6 +200,8 @@ export class Stage {
   private camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 100);
   private scenes: THREE.Scene[] = [];
   private meshes: Entry[] = [];
+  private layerEntries = new Map<string, Entry[]>();
+  private sideMeshes: Entry[][] = Array.from({ length: SCENE_COUNT }, () => []);
   private near: number[] = [];
   private actors: Actor[] = [];
   /** Điểm nở của cú chuyển 5→6 (uv màn hình, gốc ở dưới trái): vị trí năm đèn lồng, do lớp hiệu ứng báo. */
@@ -193,7 +210,11 @@ export class Stage {
     this.bloomUV = points;
   }
   private sheets = new Map<string, THREE.Texture>();
+  private blankBg = this.texture(pixelCanvas('#16213a'));
+  private blankEmpty = this.texture(pixelCanvas());
   private shadowTexture = this.texture(shadowCanvas());
+  private readonly projVec = new THREE.Vector3();
+  private camState = { index: -1, p: Number.NaN, pointerX: Number.NaN, calm: false, aspect: 0 };
   /** Góc nhìn của khung hình vừa vẽ, để lớp hiệu ứng hỏi vị trí vật. */
   private view = { p: 0, pointerX: 0, calm: false };
   /** Cảnh cần có ảnh thật (tải lần lượt từng cảnh, không tải hết một lượt). */
@@ -205,8 +226,8 @@ export class Stage {
   readonly firstReady = new Promise<void>((resolve) => { this.resolveFirst = resolve; });
   /** Ảnh đã tải, chờ đẩy lên card đồ hoạ từng cái một mỗi khung hình để khỏi giật. */
   private uploads: { map: THREE.Texture; scene: number }[] = [];
-  private rtA = new THREE.WebGLRenderTarget(1, 1);
-  private rtB = new THREE.WebGLRenderTarget(1, 1);
+  private rtA = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, stencilBuffer: false });
+  private rtB = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, stencilBuffer: false });
   private quad = new THREE.Scene();
   private ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private envTexture: THREE.CanvasTexture;
@@ -223,8 +244,9 @@ export class Stage {
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.envTexture = this.texture(envelope);
     this.stampW = stampW;
-    this.stampCanvas.width = 1600;
-    this.stampCanvas.height = 900;
+    const compact = isCompactDevice();
+    this.stampCanvas.width = compact ? 960 : 1280;
+    this.stampCanvas.height = compact ? 540 : 720;
     this.stampTexture = this.texture(this.stampCanvas);
     this.material = new THREE.ShaderMaterial({
       uniforms: {
@@ -251,17 +273,33 @@ export class Stage {
     return t;
   }
 
+  private isSharedBlank(map: THREE.Texture | null): boolean {
+    return map === this.blankBg || map === this.blankEmpty;
+  }
+
+  private registerEntry(entry: Entry) {
+    this.meshes.push(entry);
+    const key = `${entry.sceneIndex}:${entry.depth}`;
+    const list = this.layerEntries.get(key);
+    if (list) list.push(entry);
+    else this.layerEntries.set(key, [entry]);
+    if (entry.side) this.sideMeshes[entry.sceneIndex].push(entry);
+  }
+
   private build(index: number): THREE.Scene {
     const scene = new THREE.Scene();
+    this.art[index] = {};
     LAYERS.forEach((layer, order) => {
-      const placeholder = paintLayer(index, layer);
-      (this.art[index] ??= {})[layer] = placeholder;
-      const material = new THREE.MeshBasicMaterial({ map: this.texture(placeholder), transparent: true, depthTest: false });
+      const material = new THREE.MeshBasicMaterial({
+        map: layer === 'scene' ? this.blankBg : this.blankEmpty,
+        transparent: layer !== 'scene',
+        depthTest: false,
+      });
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(16, 9), material);
       mesh.renderOrder = order;
       mesh.position.z = -DEPTH[layer];
       scene.add(mesh);
-      this.meshes.push({ mesh, depth: DEPTH[layer], side: 0, sceneIndex: index });
+      this.registerEntry({ mesh, depth: DEPTH[layer], side: 0, sceneIndex: index });
     });
     return scene;
   }
@@ -355,8 +393,10 @@ export class Stage {
 
   /** Tấm ảnh chứa điểm u của một lớp (lớp giữa/gần bị chia hai nửa). */
   private entryAt(index: number, layer: LayerName, u: number): Entry {
-    const list = this.meshes.filter((m) => m.sceneIndex === index && m.depth === DEPTH[layer]);
-    return list.find((m) => m.side === (u < 0.5 ? -1 : 1)) ?? list[0];
+    const list = this.layerEntries.get(`${index}:${DEPTH[layer]}`)!;
+    if (list.length === 1) return list[0];
+    const wantSide = u < 0.5 ? -1 : 1;
+    return list[0].side === wantSide ? list[0] : list[1] ?? list[0];
   }
 
   /** Toạ độ (u, v) của ảnh đổi sang toạ độ riêng của tấm ảnh chứa nó. */
@@ -421,7 +461,8 @@ export class Stage {
     g.imageSmoothingQuality = 'high';
     const real = this.art[index].scene instanceof HTMLImageElement;
     for (const layer of LAYERS) {
-      const src = this.art[index][layer];
+      let src = this.art[index][layer];
+      if (!src && !real) src = this.art[index][layer] = paintLayer(index, layer);
       if (src && (!real || src instanceof HTMLImageElement)) cover(g, src, w, h);
     }
     return c;
@@ -469,35 +510,48 @@ export class Stage {
     }
   }
 
-  /** Có ảnh thật thì thay tranh tạm, không có thì giữ nguyên. Điện thoại dùng bản nhẹ đuôi -m (tools/make-phone-art.mjs). */
+  /** Có ảnh thật thì thay tranh tạm, không có thì giữ nguyên. Điện thoại và máy tính bảng dùng bản nhẹ đuôi -m. */
   private loadRealArt(index: number, layer: LayerName, material: THREE.MeshBasicMaterial, done: () => void) {
     if (index === ROOM_SCENE && layer !== 'scene') return done(); // phòng kỷ niệm chỉ có một lớp nền
     const base = `assets/s${index + 1}-${layer}`;
     const wide = layer === 'scene' ? `${base}-16x9` : base;
-    const phone = Math.min(innerWidth, innerHeight) < 700;
-    const queue = phone ? [`${wide}-m.webp`, `${wide}.webp`] : [`${wide}.webp`];
+    const compact = isCompactDevice();
+    const queue = compact ? [`${wide}-m.webp`, `${wide}.webp`] : [`${wide}.webp`];
     // Màn dọc: cảnh nền dùng tranh 9:16, lớp giữa/gần (vẽ cho 16:9) bỏ đi vì tranh dọc đã có tiền cảnh riêng.
     if (this.portraitArt(index)) {
       if (layer !== 'scene') return done();
-      queue.unshift(...(phone ? [] : [`${base}-9x16.webp`]), `${base}-9x16-m.webp`);
+      queue.unshift(...(compact ? [] : [`${base}-9x16.webp`]), `${base}-9x16-m.webp`);
     }
     const next = () => {
       const url = queue.shift();
-      if (!url) return done();
+      if (!url) {
+        // Chỉ vẽ tranh tạm bằng code khi thật sự thiếu file ảnh thật.
+        const fallback = (this.art[index][layer] ??= paintLayer(index, layer));
+        if (!this.isSharedBlank(material.map)) material.map?.dispose();
+        material.map = this.texture(fallback);
+        material.needsUpdate = true;
+        return done();
+      }
       const img = new Image();
       img.onload = () => {
-        material.map?.dispose();
-        material.map = this.texture(img);
-        this.art[index][layer] = img;
-        this.stampIndex = -1;
-        const entry = this.meshes.find((m) => m.mesh.material === material)!;
-        entry.mesh.userData.aspect = img.naturalWidth / img.naturalHeight;
-        entry.mesh.userData.real = true;
-        if (layer !== 'scene') this.split(entry, img);
-        this.fit(entry);
-        this.hidePlaceholders(index);
-        if (Math.abs(index - (this.near[0] ?? 0)) <= 1) this.uploads.push({ map: material.map, scene: index });
-        done();
+        const apply = () => {
+          if (!this.isSharedBlank(material.map)) material.map?.dispose();
+          material.map = this.texture(img);
+          material.needsUpdate = true;
+          this.art[index][layer] = img;
+          this.stampIndex = -1;
+          const entry = this.meshes.find((m) => m.mesh.material === material)!;
+          entry.mesh.userData.aspect = img.naturalWidth / img.naturalHeight;
+          entry.mesh.userData.real = true;
+          if (layer !== 'scene') this.split(entry, img);
+          this.fit(entry);
+          this.hidePlaceholders(index);
+          if (Math.abs(index - (this.near[0] ?? 0)) <= 1) this.uploads.push({ map: material.map, scene: index });
+          done();
+        };
+        // Giải mã WebP ngoài luồng chính trước khi đẩy lên WebGL để tránh khựng khung hình khi lướt.
+        if (typeof img.decode === 'function') void img.decode().catch(() => {}).then(apply);
+        else apply();
       };
       img.onerror = next;
       img.src = url;
@@ -521,9 +575,10 @@ export class Stage {
     entry.mesh.geometry = half(-1);
     entry.side = -1;
     entry.box = contentBox(img, -1);
+    this.sideMeshes[entry.sceneIndex].push(entry);
     entry.mesh.parent!.add(other);
     const right: Entry = { mesh: other, depth: entry.depth, side: 1, sceneIndex: entry.sceneIndex, box: contentBox(img, 1) };
-    this.meshes.push(right);
+    this.registerEntry(right);
     this.fit(right);
   }
 
@@ -566,13 +621,14 @@ export class Stage {
   }
 
   resize(w: number, h: number) {
-    const dpr = Math.min(devicePixelRatio, w < 700 ? 1.5 : 2);
+    const dpr = Math.min(devicePixelRatio, isCompactDevice(w, h) ? 1.5 : 2);
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h, false);
-    this.rtA.setSize(w * dpr, h * dpr);
-    this.rtB.setSize(w * dpr, h * dpr);
+    this.rtA.setSize(Math.round(w * dpr), Math.round(h * dpr));
+    this.rtB.setSize(Math.round(w * dpr), Math.round(h * dpr));
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.camState.index = -1;
     this.meshes.forEach((m) => this.fit(m));
     this.actors.forEach((a) => this.seat(a));
     this.size = { w, h };
@@ -591,11 +647,14 @@ export class Stage {
     if (this.stampIndex === index) return;
     this.stampIndex = index;
     const g = this.stampCanvas.getContext('2d')!;
+    const sw = this.stampCanvas.width;
+    const sh = this.stampCanvas.height;
     const hasRealScene = this.art[index].scene instanceof HTMLImageElement;
     for (const layer of LAYERS) {
-      const src = this.art[index][layer]!;
-      if (hasRealScene && !(src instanceof HTMLImageElement)) continue;
-      cover(g, src, 1600, 900);
+      let src = this.art[index][layer];
+      if (!src && !hasRealScene) src = this.art[index][layer] = paintLayer(index, layer);
+      if (!src || (hasRealScene && !(src instanceof HTMLImageElement))) continue;
+      cover(g, src, sw, sh);
     }
     this.stampTexture.needsUpdate = true;
   }
@@ -610,6 +669,9 @@ export class Stage {
   }
 
   private positionCamera(index: number, p: number, pointerX: number, calm: boolean) {
+    const c = this.camState;
+    if (c.index === index && c.p === p && c.pointerX === pointerX && c.calm === calm && c.aspect === this.camera.aspect) return;
+    c.index = index; c.p = p; c.pointerX = pointerX; c.calm = calm; c.aspect = this.camera.aspect;
     const local = sceneLocal(index, p);
     const last = SCENE_COUNT - 1;
     const narrow = this.portraitArt(index) ? 0.55 : 1; // tranh dọc chỉ rộng hơn màn khoảng 28%, lia ít thôi để không lộ mép
@@ -629,7 +691,7 @@ export class Stage {
     const entry = this.entryAt(index, layer, u);
     const { mesh } = entry;
     const [lx, ly] = this.localPoint(entry, u, v);
-    const vec = new THREE.Vector3(this.meshX(entry) + lx * mesh.scale.x, mesh.position.y + ly * mesh.scale.y, mesh.position.z);
+    const vec = this.projVec.set(this.meshX(entry) + lx * mesh.scale.x, mesh.position.y + ly * mesh.scale.y, mesh.position.z);
     vec.project(this.camera);
     const dist = Math.abs(mesh.position.z - this.camera.position.z);
     const viewH = 2 * dist * Math.tan((FOV * Math.PI) / 360);
@@ -651,9 +713,9 @@ export class Stage {
     return entry.baseX + this.camera.position.x * (this.camera.aspect < 1 ? 0.85 : 0);
   }
 
-  private shoot(index: number, p: number, target: THREE.WebGLRenderTarget, pointerX: number, calm: boolean) {
+  private shoot(index: number, p: number, target: THREE.WebGLRenderTarget | null, pointerX: number, calm: boolean) {
     this.positionCamera(index, p, pointerX, calm);
-    for (const m of this.meshes) if (m.side && m.sceneIndex === index) m.mesh.position.x = this.meshX(m);
+    for (const m of this.sideMeshes[index]) m.mesh.position.x = this.meshX(m);
     this.animate(index, p, calm);
     this.renderer.setRenderTarget(target);
     this.renderer.render(this.scenes[index], this.camera);
@@ -665,11 +727,15 @@ export class Stage {
     this.near = [current];
     this.warm(current - 1);
     this.warm(current + 1);
+    const keepRange = isCompactDevice() ? 1 : 2;
     this.scenes.forEach((scene, i) => {
-      if (Math.abs(i - current) <= 1) return;
-      for (const child of scene.children) ((child as THREE.Mesh).material as THREE.MeshBasicMaterial).map?.dispose();
+      if (Math.abs(i - current) <= keepRange) return;
+      for (const child of scene.children) {
+        const map = ((child as THREE.Mesh).material as THREE.MeshBasicMaterial).map;
+        if (map && !this.isSharedBlank(map)) map.dispose();
+      }
     });
-    const used = new Set(this.actors.filter((a) => Math.abs(a.def.scene - current) <= 1).map((a) => a.sheet.src));
+    const used = new Set(this.actors.filter((a) => Math.abs(a.def.scene - current) <= keepRange).map((a) => a.sheet.src));
     for (const [src, map] of this.sheets) if (!used.has(src)) map.dispose();
   }
 
@@ -682,6 +748,11 @@ export class Stage {
     let upload = this.uploads.shift();
     while (upload && Math.abs(upload.scene - frame.a) > 1) upload = this.uploads.shift();
     if (upload) this.renderer.initTexture(upload.map);
+    // Khi đang đứng trong một cảnh (hold), vẽ thẳng ra màn hình — bỏ qua rtA và bước vẽ quad thừa (giảm 50% tải GPU).
+    if (frame.kind === 'hold') {
+      this.shoot(frame.a, p, null, pointerX, calm);
+      return;
+    }
     const envelope = frame.kind === 'intro' || frame.kind === 'outro';
     if (envelope) this.useStamp(frame.a);
     this.shoot(frame.a, p, this.rtA, envelope ? 0 : pointerX, calm);
@@ -695,11 +766,9 @@ export class Stage {
     } else if (frame.kind === 'intro') {
       u.uMode.value = ENVELOPE;
       u.uT.value = ZOOM_IN((frame.t - INTRO_ZOOM_START) / (1 - INTRO_ZOOM_START));
-    } else if (frame.kind === 'outro') {
+    } else {
       u.uMode.value = ENVELOPE;
       u.uT.value = 1 - ease(Math.min(1, frame.t / 0.85));
-    } else {
-      u.uMode.value = 0;
     }
     this.renderer.setRenderTarget(null);
     this.renderer.render(this.quad, this.ortho);
