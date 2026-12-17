@@ -86,6 +86,7 @@ export class MemoryRoom {
   /** Đã thêm, đổi hoặc xóa ảnh trên máy chủ nhưng chưa nạp lại được danh sách. */
   private needsReload = false;
   private prepared: Promise<void> | null = null;
+  private lineGen = 0;
   private stopTune: (() => void) | null = null;
   private dream: { canvas: HTMLCanvasElement; frame: number } | null = null;
   /** Dừng hình động trong hộp thoại đang mở. */
@@ -200,19 +201,24 @@ export class MemoryRoom {
       if (!this.bong.length && this.o.gift.b && this.o.gift.bk) {
         this.bong = (await loadAlbum(this.o.gift.b, `#k=${this.o.gift.bk}`)).slice(0, 5);
       }
-      await this.paintLine();
-      for (const old of prevCloud) old.revoke();
+      // Vẽ bốn ảnh nhỏ lên dây lò sưởi chạy nền để cây thông 3D / hộp ảnh / hồ sơ Bông mở ngay không phải chờ mạng chậm.
+      const paintDone = this.paintLine();
+      if (prevCloud.length) {
+        void paintDone.finally(() => { for (const old of prevCloud) old.revoke(); });
+      }
     })();
     return this.prepared;
   }
 
   /** Vẽ lại bốn khung ảnh trên dây dưới bệ lò sưởi. */
   private async paintLine() {
+    const myGen = ++this.lineGen;
     await Promise.all(this.onLine().map(async (picture, i) => {
       try {
         const img = new Image();
         img.src = await picture.load();
         await img.decode();
+        if (myGen !== this.lineGen) return;
         const c = make('canvas');
         c.width = c.height = 132;
         const side = Math.min(img.naturalWidth, img.naturalHeight);
@@ -222,7 +228,7 @@ export class MemoryRoom {
         g.drawImage(img, (img.naturalWidth - side) / 2, top, side, side, 0, 0, 132, 132);
         this.o.effects.setLinePhoto(i, c);
       } catch {
-        this.o.effects.setLinePhoto(i, null);
+        if (myGen === this.lineGen) this.o.effects.setLinePhoto(i, null);
       }
     }));
   }
