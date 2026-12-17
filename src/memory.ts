@@ -182,6 +182,10 @@ export class MemoryRoom {
         load: async () => `assets/s${i + 1}-scene-${tall ? '9x16' : '16x9'}-m.webp`,
       }));
       const prevCloud = this.cloudPics;
+      // Album của Bông nạp song song với album người nhận, không phải chờ nhau (loadAlbum không ném lỗi).
+      const bongLoad = !this.bong.length && this.o.gift.b && this.o.gift.bk
+        ? loadAlbum(this.o.gift.b, `#k=${this.o.gift.bk}`)
+        : null;
       let cloud: CloudAlbum | null = null;
       this.cloudOffline = false;
       try {
@@ -198,14 +202,12 @@ export class MemoryRoom {
         this.cloudPics = [];
         this.own = await loadAlbum(this.o.gift.a, location.hash);
       }
-      if (!this.bong.length && this.o.gift.b && this.o.gift.bk) {
-        this.bong = (await loadAlbum(this.o.gift.b, `#k=${this.o.gift.bk}`)).slice(0, 5);
-      }
       // Vẽ bốn ảnh nhỏ lên dây lò sưởi chạy nền để cây thông 3D / hộp ảnh / hồ sơ Bông mở ngay không phải chờ mạng chậm.
       const paintDone = this.paintLine();
       if (prevCloud.length) {
         void paintDone.finally(() => { for (const old of prevCloud) old.revoke(); });
       }
+      if (bongLoad) this.bong = (await bongLoad).slice(0, 5);
     })();
     return this.prepared;
   }
@@ -400,7 +402,14 @@ export class MemoryRoom {
     let cancelled = false;
     this.stopBody = () => { cancelled = true; };
 
-    void Promise.all([import('./tree3d'), this.prepare()]).then(([{ mountTree3D }]) => {
+    // Mạng treo (không báo lỗi) thì prepare() có thể chờ mãi: quá 6 giây dựng cây bằng ảnh đang có
+    // (ít nhất là ảnh chuyến đi của Bông, đặt ngay khi gọi prepare()); lần mở sau sẽ có đủ ảnh.
+    let timer = 0;
+    const ready = Promise.race([
+      this.prepare(),
+      new Promise<void>((done) => { timer = window.setTimeout(done, 6000); }),
+    ]).finally(() => clearTimeout(timer));
+    void Promise.all([import('./tree3d'), ready]).then(([{ mountTree3D }]) => {
       if (cancelled || !this.dialog.open || !loading.isConnected) return;
       const pictures = this.own.length ? this.own : this.trip;
       const cleanup = mountTree3D({
