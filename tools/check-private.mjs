@@ -40,8 +40,9 @@ if (existsSync('work/gifts.json')) {
   }
 }
 const broken = existsSync('public/g') ? readdirSync('public/g').filter((f) => {
-  const { a } = JSON.parse(readFileSync(`public/g/${f}`, 'utf8'));
-  return a && staticAlbums.has(a) && !existsSync(`public/photos/${a}.bin`);
+  const { a, b } = JSON.parse(readFileSync(`public/g/${f}`, 'utf8'));
+  return (a && staticAlbums.has(a) && !existsSync(`public/photos/${a}.bin`))
+    || (b && !existsSync(`public/photos/${b}.bin`));
 }) : [];
 if (broken.length) {
   console.error(`DỪNG: ${broken.join(', ')} trỏ tới ảnh không còn. Chạy lại: node tools/make-gifts.mjs <địa chỉ trang>`);

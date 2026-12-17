@@ -215,6 +215,26 @@ dialog p { white-space: pre-wrap; line-height: 1.7; }
 #journey { z-index: 3; }
 #room { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
 #room[hidden] { display: none; }
+#bong-btn {
+  position: fixed; left: 0.85rem; top: 0.75rem; pointer-events: auto;
+  min-height: 38px; padding: 0.35rem 0.9rem; border-radius: 999px;
+  background: rgba(251, 243, 224, 0.92); color: #5b2a26;
+  border: 1px solid rgba(140, 110, 70, 0.42);
+  box-shadow: 0 4px 14px rgba(15, 24, 46, 0.18);
+  font: 600 0.86rem/1.2 "Segoe UI", system-ui, sans-serif;
+  transition: transform 0.2s ease-out, background-color 0.2s;
+}
+#bong-btn:hover { transform: scale(1.04); background: #fffaf0; }
+@media (max-width: 480px) {
+  #bong-btn { top: 0.55rem; left: 0.55rem; min-height: 34px; padding: 0.28rem 0.78rem; font-size: 0.8rem; }
+}
+@media (min-width: 481px) and (max-width: 900px) and (min-height: 501px) {
+  /* Màn dọc cỡ máy tính bảng: đặt dưới cụm lời kể để không chạm hộp chữ ở giữa trên. */
+  #bong-btn { left: 0.85rem; top: 6.5rem; }
+}
+@media (max-height: 500px) {
+  #bong-btn { top: 0.45rem; left: 0.55rem; min-height: 34px; padding: 0.25rem 0.75rem; font-size: 0.78rem; }
+}
 .spot {
   position: absolute; left: 0; top: 0; padding: 0; border-radius: 24px;
   background: transparent; pointer-events: auto; -webkit-tap-highlight-color: transparent;
@@ -259,7 +279,7 @@ dialog p { white-space: pre-wrap; line-height: 1.7; }
 .strip-nav button:disabled { opacity: 0.35; cursor: default; }
 
 /* Quản lý ảnh trên Supabase (thêm, đổi, xóa hai chạm). */
-.photo-gallery[hidden], .photo-composer[hidden], .photo-toolbar[hidden], .photo-status[hidden], .photo-retry[hidden], .photo-preview[hidden] { display: none; }
+.photo-gallery[hidden], .photo-composer[hidden], .photo-toolbar[hidden], .photo-status[hidden], .photo-preview[hidden] { display: none; }
 .memory-body .photo-status {
   margin: 0 0 0.65rem; padding: 0.45rem 0.75rem; border-radius: 10px; max-width: none;
   background: rgba(255, 250, 240, 0.85); border: 1px solid rgba(196, 168, 120, 0.45);
@@ -267,13 +287,6 @@ dialog p { white-space: pre-wrap; line-height: 1.7; }
 }
 .memory-body .photo-status.ok { background: rgba(47, 107, 71, 0.1); border-color: rgba(47, 107, 71, 0.38); color: #245337; }
 .memory-body .photo-status.error { background: rgba(168, 50, 50, 0.1); border-color: rgba(168, 50, 50, 0.45); color: #8c2323; font-weight: 600; }
-.photo-retry {
-  margin: 0 0 0.75rem; padding: 0.7rem 0.85rem; border-radius: 12px;
-  background: rgba(168, 50, 50, 0.08); border: 1px solid rgba(168, 50, 50, 0.35);
-  display: grid; gap: 0.55rem; justify-items: center;
-}
-.photo-retry p { font-size: 0.86rem; color: #7a2626; }
-.photo-retry-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; }
 
 .strip-foot { display: flex; flex-direction: column; align-items: center; gap: 0.65rem; margin-top: 0.25rem; }
 .photo-toolbar { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0.6rem; }
@@ -312,6 +325,38 @@ dialog p { white-space: pre-wrap; line-height: 1.7; }
 }
 .photo-caption:focus-visible { outline: 3px solid #ffd36b; outline-offset: 1px; border-color: #a83232; }
 .composer-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.55rem; }
+
+/* Thẻ Hồ sơ mèo Bông (cảnh 7). */
+.memory-bong .memory-body { display: grid; gap: 0.85rem; }
+.memory-bong .bong-tagline {
+  margin: -0.35rem 0 0; max-width: none; text-align: left;
+  font: italic 400 0.96rem/1.45 "Noto Serif", serif; color: #7a4b38;
+}
+.bong-media { display: grid; gap: 0.45rem; }
+.bong-strip { --tall: 34dvh; min-height: 0; }
+.bong-strip .polaroid { padding: 0.3rem 1.2rem 0.45rem; }
+.bong-portrait {
+  display: grid; justify-items: center; gap: 0.45rem; padding: 0.65rem 0.9rem 0.75rem;
+  border-radius: 12px; background: rgba(255, 250, 240, 0.78);
+  border: 1px solid rgba(196, 168, 120, 0.38);
+}
+.memory-bong .bong-note { font-size: 0.82rem; line-height: 1.45; color: #6f5a55; max-width: 36ch; }
+.bong-facts {
+  margin: 0; padding: 0.2rem 0;
+  border-top: 1px dashed rgba(140, 110, 70, 0.34);
+  border-bottom: 1px dashed rgba(140, 110, 70, 0.34);
+}
+.bong-fact {
+  display: grid; grid-template-columns: 6.4rem 1fr; gap: 0.55rem; align-items: baseline;
+  padding: 0.42rem 0;
+}
+.bong-fact + .bong-fact { border-top: 1px solid rgba(196, 168, 120, 0.22); }
+.bong-fact dt { font-size: 0.82rem; font-weight: 600; color: #7a4b38; }
+.bong-fact dd { margin: 0; font-size: 0.93rem; line-height: 1.45; color: #3a2b22; }
+.bong-memories { display: grid; gap: 0.45rem; }
+.bong-memories h3 { margin: 0; font: 700 0.95rem/1.3 "Noto Serif", serif; color: #5b2a26; }
+.memory-bong .bong-memories p { max-width: none; text-align: left; text-wrap: pretty; font-size: 0.92rem; line-height: 1.6; color: #443127; }
+.bong-actions { display: flex; justify-content: center; padding-top: 0.15rem; }
 
 /* Ô lời chúc nằm dưới tranh để không che món nào. */
 #memory.memory-tree { width: min(96vw, calc((92dvh - 4.2rem) * 16 / 9), 980px); max-width: none; max-height: none; padding: 0; overflow: hidden; background: #fbf3e0; }
@@ -354,11 +399,14 @@ dialog p { white-space: pre-wrap; line-height: 1.7; }
   .photo-card-actions { margin-top: 0.3rem; }
   .photo-composer { gap: 0.45rem; padding-top: 0.15rem; }
   .photo-preview { max-height: 24dvh; }
+  .bong-strip { --tall: 32dvh; }
+  .bong-portrait { grid-template-columns: auto 1fr; align-items: center; text-align: left; gap: 0.9rem; padding: 0.45rem 0.85rem; }
+  .memory-bong .bong-note { text-align: left; }
   .memory-note .memory-body, .memory-globe .memory-body { grid-template-columns: auto 1fr; align-items: center; gap: 1.2rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .spot::after { animation: none; }
-  .hook { transition: none; }
+  .hook, #bong-btn { transition: none; }
 }
 
 /* Ngôi sao bí mật và tấm thiệp ẩn. */

@@ -4,7 +4,7 @@
 -- Ai có link thì xem và sửa được. "Xóa" chỉ ẩn đi, khôi phục bằng: update public.gift_photos set hidden = false where id = '...';
 -- Gỡ sạch sau mùa Noel:
 --   drop table public.gift_photos, public.gift_albums;
---   drop function public.gift_check, public.gift_list, public.gift_get, public.gift_add, public.gift_hide;
+--   drop function public.gift_check, public.gift_list, public.gift_get, public.gift_add, public.gift_replace, public.gift_hide;
 
 begin;
 
@@ -76,6 +76,29 @@ begin
   return new_id;
 end $$;
 
+-- Đổi ảnh trong một lần: ẩn ảnh cũ và thêm ảnh mới giữ nguyên vị trí (created_at của ảnh cũ).
+-- Không có trạng thái nửa vời (mất ảnh cũ mà chưa có ảnh mới), và dùng được cả khi album đã đủ 12 ảnh.
+create or replace function public.gift_replace(p_album text, p_token text, p_old uuid, p_data text, p_note text) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  old_at timestamptz;
+  new_id uuid;
+begin
+  perform public.gift_check(p_album, p_token);
+  perform 1 from public.gift_albums a where a.album = p_album for update;
+  select p.created_at into old_at from public.gift_photos p where p.id = p_old and p.album = p_album and not p.hidden;
+  if old_at is null then
+    raise exception 'Ảnh này không còn trong album';
+  end if;
+  if (select count(*) from public.gift_photos p where p.album = p_album) >= 60 then
+    raise exception 'Album đã đổi ảnh quá nhiều lần';
+  end if;
+  update public.gift_photos p set hidden = true where p.id = p_old;
+  insert into public.gift_photos (album, data, note, created_at) values (p_album, p_data, coalesce(p_note, ''), old_at)
+  returning gift_photos.id into new_id;
+  return new_id;
+end $$;
+
 create or replace function public.gift_hide(p_album text, p_token text, p_id uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -88,6 +111,7 @@ revoke execute on function
   public.gift_list(text, text),
   public.gift_get(text, text, uuid),
   public.gift_add(text, text, text, text),
+  public.gift_replace(text, text, uuid, text, text),
   public.gift_hide(text, text, uuid)
 from public, anon, authenticated;
 
@@ -95,6 +119,7 @@ grant execute on function
   public.gift_list(text, text),
   public.gift_get(text, text, uuid),
   public.gift_add(text, text, text, text),
+  public.gift_replace(text, text, uuid, text, text),
   public.gift_hide(text, text, uuid)
 to anon, authenticated;
 

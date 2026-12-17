@@ -5,7 +5,7 @@
 //      Bản GitHub Pages (link dài #g=): node tools/make-gifts.mjs https://duy18nd.github.io/la-thu-den-muon/ --long
 //   3. Mã ngẫu nhiên của mỗi người được ghi ngược vào work/gifts.json ("id", "album", "key"), chạy lại không đổi mã.
 // Ra: public/g/<mã>.json (chỉ ở bản ngắn, không lên Git), work/qr/<tên>.png, work/links.csv.
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import QRCode from 'qrcode';
 import { ensureAlbum, newId, readPeople, savePeople, slug } from './people.mjs';
 
@@ -20,6 +20,11 @@ if (!base || !/^https?:\/\//.test(base)) {
 const encodeGift = (gift) => Buffer.from(JSON.stringify(gift), 'utf8').toString('base64url');
 
 const people = readPeople();
+const bong = existsSync('work/bong.json') ? JSON.parse(readFileSync('work/bong.json', 'utf8')) : null;
+const withBong = Boolean(!longMode && bong?.album && bong?.key && bong?.files?.length);
+if (withBong && !existsSync(`public/photos/${bong.album}.bin`)) {
+  throw new Error('Hồ sơ Bông: thiếu file ảnh đã mã hóa, chạy lại node tools/process-photos.mjs');
+}
 if (!longMode) mkdirSync('public/g', { recursive: true });
 mkdirSync('work/qr', { recursive: true });
 const root = base.endsWith('/') ? base : `${base}/`;
@@ -38,11 +43,11 @@ for (const person of people) {
     throw new Error(`${t}: thiếu file ảnh đã mã hóa, chạy lại node tools/process-photos.mjs`);
   }
 
-  const payload = { t, l, a: person.album };
+  const payload = withBong ? { t, l, a: person.album, b: bong.album, bk: bong.key } : { t, l, a: person.album };
   let link;
   if (longMode) {
     // GitHub Pages không có public/g/*.json: đóng gói lời chúc và mã album ngay sau dấu #.
-    link = `${root}#g=${encodeGift(payload)}&k=${person.key}`;
+    link = `${root}#g=${encodeGift({ t, l, a: person.album })}&k=${person.key}`;
   } else {
     writeFileSync(`public/g/${person.id}.json`, JSON.stringify(payload));
     // Khóa mở ảnh nằm sau dấu #: trình duyệt không gửi phần này lên máy chủ.

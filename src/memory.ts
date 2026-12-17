@@ -3,7 +3,8 @@
  * Chữ và ảnh từ lá thư chỉ đi vào trang bằng textContent và thuộc tính src, không bao giờ bằng HTML.
  */
 import { SHEETS, clipFrame, clipLength, type SheetId } from './anim';
-import { CloudError, MAX_CLOUD_PHOTOS, openCloudAlbum, type CloudAlbum, type CloudPicture, type PreparedUpload } from './cloud';
+import { BONG_PROFILE } from './bong';
+import { CloudError, MAX_CLOUD_PHOTOS, openCloudAlbum, type CloudAlbum, type CloudPicture } from './cloud';
 import type { Effects } from './fx';
 import type { Gift } from './gift';
 import { loadAlbum, type Picture } from './photos';
@@ -73,10 +74,16 @@ export class MemoryRoom {
   private shown = false;
   private own: Picture[] = [];
   private trip: Picture[] = [];
+  private bong: Picture[] = [];
   private cloud: CloudAlbum | null = null;
   private cloudPics: CloudPicture[] = [];
-  private pendingRetry: PreparedUpload | null = null;
   private photoBusy = false;
+  /** Hộp thoại ảnh đang mở (nếu có): đồng bộ lại nút và danh sách nếu người dùng đóng rồi mở lại khi tác vụ cũ đang chạy. */
+  private photoView: { sync(): void; reload(): void } | null = null;
+  /** Đã có cấu hình cloud nhưng mạng hoặc máy chủ lỗi lúc nạp: mỗi lần mở hộp ảnh thử nối lại một lần. */
+  private cloudOffline = false;
+  /** Đã thêm, đổi hoặc xóa ảnh trên máy chủ nhưng chưa nạp lại được danh sách. */
+  private needsReload = false;
   private prepared: Promise<void> | null = null;
   private stopTune: (() => void) | null = null;
   private dream: { canvas: HTMLCanvasElement; frame: number } | null = null;
@@ -102,6 +109,14 @@ export class MemoryRoom {
       this.root.append(button);
       this.buttons.set(id, button);
     }
+    const bongBtn = make('button', '', 'Hồ sơ Bông');
+    bongBtn.id = 'bong-btn';
+    bongBtn.type = 'button';
+    bongBtn.addEventListener('click', () => {
+      this.endDream(false);
+      void this.openBong();
+    });
+    this.root.append(bongBtn);
     this.mark();
 
     this.dialog.id = 'memory';
@@ -137,7 +152,13 @@ export class MemoryRoom {
         load: async () => `assets/s${i + 1}-scene-${tall ? '9x16' : '16x9'}-m.webp`,
       }));
       const prevCloud = this.cloudPics;
-      const cloud = await openCloudAlbum(this.o.gift.a, location.hash);
+      let cloud: CloudAlbum | null = null;
+      this.cloudOffline = false;
+      try {
+        cloud = await openCloudAlbum(this.o.gift.a, location.hash);
+      } catch {
+        this.cloudOffline = true;
+      }
       if (cloud) {
         this.cloud = cloud;
         this.cloudPics = cloud.pictures;
@@ -146,6 +167,9 @@ export class MemoryRoom {
         this.cloud = null;
         this.cloudPics = [];
         this.own = await loadAlbum(this.o.gift.a, location.hash);
+      }
+      if (!this.bong.length && this.o.gift.b && this.o.gift.bk) {
+        this.bong = (await loadAlbum(this.o.gift.b, `#k=${this.o.gift.bk}`)).slice(0, 5);
       }
       await this.paintLine();
       for (const old of prevCloud) old.revoke();
@@ -174,23 +198,23 @@ export class MemoryRoom {
     }));
   }
 
-  /** Nạp lại danh sách ảnh từ máy chủ và cập nhật dây ảnh sau khi thêm, đổi hoặc xóa. */
+  /** Nạp lại danh sách ảnh từ máy chủ và vẽ lại dây ảnh. Lỗi thì giữ nguyên danh sách cũ và ném lỗi. Trả về các ảnh cũ để giải phóng. */
   private async refreshCloud(): Promise<CloudPicture[]> {
+    const cloud = this.cloud;
+    if (!cloud) return [];
     const prev = this.cloudPics;
-    this.prepared = null;
-    if (!this.cloud) {
-      await this.prepare();
-      return [];
-    }
-    const task = (async () => {
-      const next = await this.cloud!.reload();
-      this.cloudPics = next;
-      this.own = next;
-      await this.paintLine();
-    })();
-    this.prepared = task;
-    await task;
+    const next = await cloud.reload();
+    this.cloudPics = next;
+    this.own = next;
+    this.needsReload = false;
+    await this.paintLine();
     return prev;
+  }
+
+  /** Mạng chập chờn lúc nạp ban đầu: nối lại từ đầu. */
+  private async reconnect() {
+    this.prepared = null;
+    await this.prepare();
   }
 
   /** Dây ảnh: bốn ảnh đầu của người nhận; thiếu thì thêm ảnh chuyến đi của Bông cho đủ bốn khung. */
@@ -279,7 +303,7 @@ export class MemoryRoom {
     }
   }
 
-  private open(title: string, kind: 'note' | 'pictures' | 'globe' | 'tree') {
+  private open(title: string, kind: 'note' | 'pictures' | 'globe' | 'tree' | 'bong') {
     this.stopBody?.();
     this.stopBody = null;
     this.title.textContent = title;
@@ -380,16 +404,6 @@ export class MemoryRoom {
     status.setAttribute('aria-live', 'polite');
     status.hidden = true;
 
-    const retryBox = make('div', 'photo-retry');
-    retryBox.hidden = true;
-    const retryText = make('p', '', 'Đã tạm ẩn ảnh cũ nhưng chưa gửi được ảnh mới.');
-    const retryRow = make('div', 'photo-retry-actions');
-    const retrySend = make('button', 'photo-primary', 'Thử gửi lại ảnh mới');
-    const retryDrop = make('button', 'ghost', 'Bỏ qua');
-    retrySend.type = retryDrop.type = 'button';
-    retryRow.append(retrySend, retryDrop);
-    retryBox.append(retryText, retryRow);
-
     const gallery = make('div', 'photo-gallery');
     const strip = make('div', 'strip');
     strip.tabIndex = 0;
@@ -438,7 +452,7 @@ export class MemoryRoom {
     compActions.append(saveBtn, cancelBtn);
     composer.append(compTitle, pickLabel, preview, captionInput, compActions);
 
-    this.body.append(status, retryBox, gallery, composer);
+    this.body.append(status, gallery, composer);
 
     let previewUrl: string | null = null;
     let selectedFile: File | null = null;
@@ -453,7 +467,10 @@ export class MemoryRoom {
       preview.removeAttribute('src');
       preview.hidden = true;
     };
-    this.stopBody = () => clearPreview();
+    this.stopBody = () => {
+      clearPreview();
+      if (this.photoView === view) this.photoView = null;
+    };
 
     const setStatus = (msg: string, tone: '' | 'error' | 'ok' = '') => {
       status.textContent = msg;
@@ -473,9 +490,6 @@ export class MemoryRoom {
         addBtn.textContent = full ? 'Đã đủ 12 ảnh' : 'Thêm ảnh';
         quota.textContent = `${this.own.length}/${MAX_CLOUD_PHOTOS} ảnh`;
       }
-      retryBox.hidden = !canCloud || !this.pendingRetry;
-      retrySend.disabled = this.photoBusy;
-      retryDrop.disabled = this.photoBusy;
       saveBtn.disabled = this.photoBusy || !selectedFile;
       cancelBtn.disabled = this.photoBusy;
       fileInput.disabled = this.photoBusy;
@@ -565,7 +579,7 @@ export class MemoryRoom {
             if (this.photoBusy) return;
             row.replaceChildren();
             const ask = make('span', 'photo-confirm-label', 'Xóa ảnh này?');
-            const yes = make('button', 'photo-mini photo-danger', 'Xóa thật');
+            const yes = make('button', 'photo-mini photo-danger', 'Xóa');
             const no = make('button', 'ghost photo-mini', 'Thôi');
             yes.type = no.type = 'button';
             no.addEventListener('click', showDefault);
@@ -588,115 +602,79 @@ export class MemoryRoom {
       });
     };
 
+    const view = {
+      sync: syncControls,
+      reload: () => renderGallery(Math.max(0, current())),
+    };
+    this.photoView = view;
+
+    /** Sau khi máy chủ đã nhận thay đổi: nạp lại danh sách và vẽ lại. Không bao giờ ném lỗi; mất mạng ở bước này thì báo là đã lưu. */
     const finishRefresh = async (targetIndex: number, okMessage: string) => {
-      const prevCloud = await this.refreshCloud();
-      if (!strip.isConnected) {
-        for (const old of prevCloud) old.revoke();
+      this.needsReload = true;
+      let prevCloud: CloudPicture[];
+      try {
+        prevCloud = await this.refreshCloud();
+      } catch {
+        if (strip.isConnected) {
+          closeComposer();
+          setStatus('Đã lưu rồi, nhưng chưa tải lại được danh sách ảnh. Đóng hộp ảnh rồi mở lại nhé.', 'error');
+        }
         return;
       }
-      closeComposer();
-      renderGallery(targetIndex);
-      setStatus(okMessage, 'ok');
+      if (strip.isConnected) {
+        closeComposer();
+        renderGallery(targetIndex);
+        setStatus(okMessage, 'ok');
+      } else {
+        this.photoView?.reload();
+      }
       // Giải phóng blob URL cũ sau khi danh sách ảnh mới đã được gắn vào DOM.
       setTimeout(() => { for (const old of prevCloud) old.revoke(); }, 200);
     };
 
-    const runDelete = async (id: string, index: number) => {
+    /** Chạy một thao tác ghi lên máy chủ: khóa nút, báo tiến độ, báo lỗi dễ hiểu. */
+    const guarded = async (busy: string, work: () => Promise<void>) => {
       if (!this.cloud || this.photoBusy) return;
       this.photoBusy = true;
-      setStatus('Đang xóa ảnh...');
+      setStatus(busy);
       syncControls();
       try {
-        await this.cloud.hide(id);
-        await finishRefresh(Math.max(0, Math.min(index, this.own.length - 2)), 'Đã xóa ảnh.');
+        await work();
       } catch (err) {
         if (strip.isConnected) setStatus(errorMessage(err), 'error');
       } finally {
         this.photoBusy = false;
-        if (strip.isConnected) syncControls();
+        this.photoView?.sync();
       }
     };
 
-    const runSave = async () => {
-      if (!this.cloud || !selectedFile || this.photoBusy) return;
+    const runDelete = (id: string, index: number) => guarded('Đang xóa ảnh...', async () => {
+      await this.cloud!.hide(id);
+      await finishRefresh(Math.max(0, Math.min(index, this.own.length - 2)), 'Đã xóa ảnh.');
+    });
+
+    const runSave = () => {
+      const file = selectedFile;
+      if (!file) return;
       const target = replaceTarget;
-      const caption = captionInput.value.trim().slice(0, 80);
-      this.photoBusy = true;
-      setStatus('Đang nén và mã hóa ảnh...');
-      syncControls();
-      try {
-        const payload = await this.cloud.prepareUpload(selectedFile, caption);
-        if (!target) {
-          setStatus('Đang gửi ảnh lên album...');
-          await this.cloud.add(payload);
-          const nextCount = this.own.length + 1;
-          const idx = mode === 'line' ? Math.min(3, nextCount - 1) : Math.max(0, nextCount - 5);
-          let ok = 'Đã thêm ảnh mới!';
-          if (mode === 'line' && nextCount > 4) ok = `Đã thêm ảnh số ${nextCount}! Ảnh từ số 5 trở đi nằm trong Rương kỷ niệm.`;
-          else if (mode === 'trunk' && nextCount <= 4) ok = 'Đã thêm ảnh! 4 ảnh đầu treo trên dây ảnh dưới lò sưởi.';
-          await finishRefresh(idx, ok);
-        } else if (this.own.length < MAX_CLOUD_PHOTOS) {
-          setStatus('Đang gửi ảnh mới...');
-          await this.cloud.add(payload);
-          let ok = 'Đã đổi ảnh!';
-          try {
-            setStatus('Đang ẩn ảnh cũ...');
-            await this.cloud.hide(target.id!);
-          } catch {
-            ok = 'Đã lưu ảnh mới, nhưng chưa ẩn được ảnh cũ — bạn có thể xóa ảnh cũ sau nhé.';
-          }
-          const idx = mode === 'line' ? Math.min(3, Math.max(0, this.own.length - 1)) : Math.max(0, this.own.length - 5);
-          await finishRefresh(idx, ok);
-        } else {
-          // Đã đủ 12 ảnh: phải ẩn ảnh cũ trước rồi mới thêm ảnh mới, và giữ sẵn gói đã nén để thử gửi lại nếu rớt mạng.
-          setStatus('Đang tạm ẩn ảnh cũ...');
-          await this.cloud.hide(target.id!);
-          this.pendingRetry = payload;
-          setStatus('Đang gửi ảnh mới...');
-          try {
-            await this.cloud.add(payload);
-            this.pendingRetry = null;
-            const idx = mode === 'line' ? 3 : Math.max(0, MAX_CLOUD_PHOTOS - 5);
-            await finishRefresh(idx, 'Đã đổi ảnh!');
-          } catch (err) {
-            // Ẩn ảnh cũ đã xong nhưng gửi ảnh mới lỗi: nạp lại danh sách và giữ nguyên nút thử gửi lại.
-            try {
-              const prevCloud = await this.refreshCloud();
-              if (strip.isConnected) {
-                closeComposer();
-                renderGallery(0);
-              }
-              setTimeout(() => { for (const old of prevCloud) old.revoke(); }, 200);
-            } catch { /* vẫn hiện nút thử gửi lại bên dưới */ }
-            if (strip.isConnected) {
-              setStatus(`${errorMessage(err)} Bấm "Thử gửi lại ảnh mới" để gửi tiếp nhé.`, 'error');
-            }
-          }
+      const caption = captionInput.value;
+      return guarded('Đang nén và mã hóa ảnh...', async () => {
+        const payload = await this.cloud!.prepareUpload(file, caption);
+        setStatus('Đang gửi ảnh lên album...');
+        if (target) {
+          // Đổi ảnh nằm nguyên chỗ cũ, kể cả khi album đã đủ 12 ảnh.
+          const at = Math.max(0, cards.findIndex((c) => c.picture === target));
+          await this.cloud!.replace(target.id!, payload);
+          await finishRefresh(at, 'Đã đổi ảnh!');
+          return;
         }
-      } catch (err) {
-        if (strip.isConnected) setStatus(errorMessage(err), 'error');
-      } finally {
-        this.photoBusy = false;
-        if (strip.isConnected) syncControls();
-      }
-    };
-
-    const runRetry = async () => {
-      if (!this.cloud || !this.pendingRetry || this.photoBusy) return;
-      this.photoBusy = true;
-      setStatus('Đang gửi lại ảnh mới...');
-      syncControls();
-      try {
-        await this.cloud.add(this.pendingRetry);
-        this.pendingRetry = null;
-        const idx = mode === 'line' ? Math.min(3, this.own.length) : Math.max(0, this.own.length - 4);
-        await finishRefresh(idx, 'Đã lưu ảnh mới!');
-      } catch (err) {
-        if (strip.isConnected) setStatus(errorMessage(err), 'error');
-      } finally {
-        this.photoBusy = false;
-        if (strip.isConnected) syncControls();
-      }
+        await this.cloud!.add(payload);
+        const nextCount = this.own.length + 1;
+        let ok = 'Đã thêm ảnh mới!';
+        if (mode === 'line' && nextCount > 4) ok = `Đã thêm ảnh số ${nextCount}! Ảnh từ số 5 trở đi nằm trong Rương kỷ niệm.`;
+        else if (mode === 'trunk' && nextCount <= 4) ok = 'Đã thêm ảnh! 4 ảnh đầu treo trên dây ảnh dưới lò sưởi.';
+        await finishRefresh(mode === 'line' ? Math.min(3, nextCount - 1) : Math.max(0, nextCount - 5), ok);
+      });
     };
 
     strip.addEventListener('scroll', refreshStrip, { passive: true });
@@ -705,12 +683,6 @@ export class MemoryRoom {
     addBtn.addEventListener('click', () => openComposer(null));
     cancelBtn.addEventListener('click', () => { setStatus(''); closeComposer(); });
     saveBtn.addEventListener('click', () => void runSave());
-    retrySend.addEventListener('click', () => void runRetry());
-    retryDrop.addEventListener('click', () => {
-      this.pendingRetry = null;
-      setStatus('');
-      syncControls();
-    });
     fileInput.addEventListener('change', () => {
       const file = fileInput.files?.[0] ?? null;
       selectedFile = file;
@@ -728,8 +700,108 @@ export class MemoryRoom {
     });
 
     await this.prepare();
+    if (this.cloudOffline && strip.isConnected) await this.reconnect();
+    else if (this.needsReload && strip.isConnected) {
+      try { for (const old of await this.refreshCloud()) old.revoke(); } catch { /* giữ danh sách đang có */ }
+    }
     if (!strip.isConnected) return; // đã đóng trong lúc chờ
     renderGallery(0);
+  }
+
+  /** Thẻ "Hồ sơ Bông": giữ ảnh vẽ nếu chưa gắn ảnh thật mã hóa; có ảnh thật (3–5 tấm) thì vuốt xem như dây ảnh. */
+  private async openBong() {
+    this.open(`Hồ sơ ${BONG_PROFILE.name}`, 'bong');
+    const tagline = make('p', 'bong-tagline', BONG_PROFILE.tagline);
+    const media = make('div', 'bong-media');
+
+    const facts = make('dl', 'bong-facts');
+    for (const item of BONG_PROFILE.facts) {
+      const row = make('div', 'bong-fact');
+      row.append(make('dt', '', item.label), make('dd', '', item.value));
+      facts.append(row);
+    }
+
+    const memories = make('section', 'bong-memories');
+    memories.append(make('h3', '', 'Một vài kỷ niệm về Bông'));
+    for (const line of BONG_PROFILE.memories) {
+      memories.append(make('p', '', line));
+    }
+
+    const actions = make('div', 'bong-actions');
+    const dreamBtn = make('button', 'ghost', 'Xem Bông mơ gì');
+    dreamBtn.type = 'button';
+    dreamBtn.addEventListener('click', () => {
+      this.dialog.close();
+      this.startDream();
+    });
+    actions.append(dreamBtn);
+
+    this.body.append(tagline, media, facts, memories, actions);
+
+    await this.prepare();
+    if (!media.isConnected) return;
+
+    if (this.bong.length) {
+      const strip = make('div', 'strip bong-strip');
+      strip.tabIndex = 0;
+      strip.setAttribute('role', 'group');
+      strip.setAttribute('aria-label', 'Vuốt ngang để xem ảnh của mèo Bông');
+      const nav = make('div', 'strip-nav');
+      const prev = make('button', 'ghost', '‹');
+      const next = make('button', 'ghost', '›');
+      const where = make('span');
+      prev.type = next.type = 'button';
+      prev.setAttribute('aria-label', 'Ảnh trước của Bông');
+      next.setAttribute('aria-label', 'Ảnh sau của Bông');
+      nav.append(prev, where, next);
+      const cards = this.bong.map((picture, i) => {
+        const card = make('figure', 'polaroid');
+        const img = make('img');
+        img.alt = picture.caption || `Ảnh của Bông ${i + 1}`;
+        img.width = picture.w;
+        img.height = picture.h;
+        img.style.setProperty('--ratio', String(picture.w / picture.h));
+        card.append(img, make('figcaption', '', picture.caption));
+        strip.append(card);
+        return { card, img, picture, asked: false };
+      });
+      const current = () => Math.round(strip.scrollLeft / Math.max(1, strip.clientWidth));
+      const go = (i: number) => {
+        const clamped = Math.max(0, Math.min(cards.length - 1, i));
+        strip.scrollTo({ left: clamped * strip.clientWidth, behavior: this.o.calm ? 'auto' : 'smooth' });
+      };
+      const refresh = () => {
+        const i = Math.max(0, Math.min(cards.length - 1, current()));
+        where.textContent = `${i + 1}/${cards.length}`;
+        prev.disabled = i === 0;
+        next.disabled = i === cards.length - 1;
+        for (const c of cards.slice(Math.max(0, i - 1), i + 2)) {
+          if (c.asked) continue;
+          c.asked = true;
+          c.picture.load().then((url) => {
+            if (c.img.isConnected) c.img.src = url;
+          }, () => {
+            if (c.card.isConnected) c.card.classList.add('broken');
+          });
+        }
+      };
+      strip.addEventListener('scroll', refresh, { passive: true });
+      prev.addEventListener('click', () => go(current() - 1));
+      next.addEventListener('click', () => go(current() + 1));
+      nav.hidden = cards.length < 2;
+      media.append(strip, nav);
+      requestAnimationFrame(() => { if (strip.isConnected) refresh(); });
+    } else {
+      const portrait = make('div', 'bong-portrait');
+      const canvas = make('canvas');
+      canvas.setAttribute('aria-hidden', 'true');
+      const note = make('p', 'bong-note', BONG_PROFILE.illustratedNote);
+      portrait.append(canvas, note);
+      media.append(portrait);
+      const blink: [number, number][] = [[0, 3.6], [1, 0.14], [0, 0.2]];
+      const foot = SHEETS['cat-idle'].foot;
+      this.animate(canvas, 156, 156, (g, t) => drawCell(g, 'cat-idle', clipFrame(blink, t % clipLength(blink)), 78, 156 * foot, 150));
+    }
   }
 
   private async openGlobe() {

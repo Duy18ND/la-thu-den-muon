@@ -16,10 +16,6 @@ const MAX_RAW_BYTES = 520_000; // (520000 + 28) * 4 / 3 ≈ 693371 <= 700000
 const LONG_SIDE = 1200;
 export const MAX_CLOUD_PHOTOS = 12;
 
-const env = import.meta.env as Record<string, string | undefined>;
-const endpoint = () => (CLOUD_URL || env.VITE_CLOUD_URL || '').replace(/\/rest\/v1\/?$/, '').replace(/\/+$/, '');
-const publishableKey = () => CLOUD_KEY || env.VITE_CLOUD_KEY || '';
-
 export class CloudError extends Error {
   constructor(message: string, readonly kind: 'network' | 'auth' | 'limit' | 'input' | 'server' = 'server') {
     super(message);
@@ -45,6 +41,8 @@ export interface CloudAlbum {
   reload(): Promise<CloudPicture[]>;
   prepareUpload(file: File, caption: string): Promise<PreparedUpload>;
   add(payload: PreparedUpload): Promise<string>;
+  /** Thay ảnh cũ bằng ảnh mới trong một lần, giữ nguyên vị trí. Lỗi thì ảnh cũ vẫn còn nguyên. */
+  replace(oldId: string, payload: PreparedUpload): Promise<string>;
   hide(id: string): Promise<void>;
 }
 
@@ -107,6 +105,9 @@ function mapRpcError(message: string, code: string, status: number): CloudError 
   }
   if (message.includes('đủ 12 ảnh')) {
     return new CloudError('Album đã đủ 12 ảnh rồi. Hãy đổi ảnh cũ hoặc xóa bớt một ảnh nhé.', 'limit');
+  }
+  if (message.includes('không còn trong album')) {
+    return new CloudError('Ảnh này không còn trong album nữa, đóng rồi mở lại hộp ảnh nhé.', 'input');
   }
   if (message.includes('quá nhiều lần')) {
     return new CloudError('Album này đã đổi ảnh quá nhiều lần rồi.', 'limit');
@@ -214,12 +215,13 @@ interface ListRow {
 }
 
 /**
- * Kết nối album trên Supabase nếu đủ URL, publishable key, mã album và khóa #k=.
- * Trả về null nếu thiếu cấu hình, sai khóa hoặc mất mạng để trang chạy lại bản tĩnh như cũ.
+ * Kết nối album trên Supabase nếu đủ mã album và khóa #k=.
+ * Trả về null khi chắc chắn không dùng được (thiếu khóa, sai khóa, album chưa đăng ký): trang chạy bản tĩnh như cũ.
+ * Mất mạng hay máy chủ lỗi thì ném CloudError để bên gọi biết còn thử lại được.
  */
 export async function openCloudAlbum(album: string | undefined, hash: string): Promise<CloudAlbum | null> {
-  const url = endpoint();
-  const apiKey = publishableKey();
+  const url = CLOUD_URL.replace(/\/+$/, '');
+  const apiKey = CLOUD_KEY;
   const code = /[#&]k=([A-Za-z0-9_-]{22})(?:&|$)/.exec(hash)?.[1];
   if (!url || !apiKey || !album || !PHOTO_ID.test(album) || !code || !globalThis.crypto?.subtle) return null;
 
@@ -290,8 +292,9 @@ export async function openCloudAlbum(album: string | undefined, hash: string): P
   let initial: CloudPicture[];
   try {
     initial = await fetchList();
-  } catch {
-    return null;
+  } catch (err) {
+    if (err instanceof CloudError && err.kind === 'auth') return null;
+    throw err;
   }
 
   const client: CloudAlbum = {
@@ -307,12 +310,10 @@ export async function openCloudAlbum(album: string | undefined, hash: string): P
       if (data.length > MAX_DATA_CHARS) {
         throw new CloudError('Ảnh sau khi mã hóa vẫn vượt giới hạn 700 KB, thử chọn ảnh nhẹ hơn nhé.', 'input');
       }
-      let caption = rawCaption.trim().slice(0, 80);
-      let note = await seal(key, noteAad, textEncoder.encode(JSON.stringify({ c: caption, w, h })));
-      while (note.length > MAX_NOTE_CHARS && caption.length > 0) {
-        caption = caption.slice(0, -4);
-        note = await seal(key, noteAad, textEncoder.encode(JSON.stringify({ c: caption, w, h })));
-      }
+      // Bỏ ký tự điều khiển (JSON phải viết chúng thành 6 ký tự) thì lời ghi 80 ký tự luôn mã hóa ra dưới 400 ký tự.
+      const caption = rawCaption.replace(/\p{Cc}/gu, ' ').trim().slice(0, 80);
+      const note = await seal(key, noteAad, textEncoder.encode(JSON.stringify({ c: caption, w, h })));
+      if (note.length > MAX_NOTE_CHARS) throw new CloudError('Lời ghi quá dài, thử viết ngắn hơn nhé.', 'input');
       return { data, note, w, h, caption };
     },
     async add(payload: PreparedUpload) {
@@ -320,6 +321,15 @@ export async function openCloudAlbum(album: string | undefined, hash: string): P
       return rpc<string>(url, apiKey, 'gift_add', {
         p_album: album,
         p_token: token,
+        p_data: payload.data,
+        p_note: payload.note,
+      }, false);
+    },
+    async replace(oldId: string, payload: PreparedUpload) {
+      return rpc<string>(url, apiKey, 'gift_replace', {
+        p_album: album,
+        p_token: token,
+        p_old: oldId,
         p_data: payload.data,
         p_note: payload.note,
       }, false);
