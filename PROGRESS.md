@@ -20,6 +20,7 @@
 - [ ] **T5 & Việc 14 + Kiểm tra cuối trên iPhone/iPad thật:** Mở link riêng của bạn Linh trong `work/links.csv` (hoặc quét QR ở `work/qr/`) trên iPhone thật trong Messenger & Zalo, kiểm tra cuộn 7 cảnh + Cây thông 3D + thử bấm **`Thêm ảnh`** ở Cảnh 7 *(Bạn thực hiện)*.
 
 ## Last Completed & Verification
+- Claude Opus 5.5 (18/12): nút **📷 Thêm ảnh** ở đầu trang khi album trống (chọn nhiều ảnh, tự lưu), trong hộp ảnh chọn là lưu luôn, nút **Sửa** (đổi ảnh / sửa lời ghi); tốc độ chuyển cảnh chậm lại (1 cảnh 1,4 s, vuốt tiếp sau ~0,5 s, lăn chuột/trackpad nghỉ 650 ms). Build + Playwright WebKit (Supabase giả lập 9/9, vuốt 22/22) đạt. Chi tiết `docs/NHAT_KY.md`.
 - Đã chạy `insert into public.gift_albums` cho album `ubhxf9vw8xqzgrr2` trên Supabase SQL Editor (`Success. No rows returned`) và xác minh trực tiếp qua `POST /rest/v1/rpc/gift_list` → **`HTTP 200 []`** (trước đó là `403 Link không đúng`).
 - Claude Opus 5.5 kiểm tra trên trang thật GitHub Pages (WebKit `390×844`, link trong `work/links.csv`): cảnh 7 → dây ảnh → nút **`Thêm ảnh`** hiện, `0/12 ảnh`, thư ghi `Gửi bạn Linh,`, 0 lỗi trang.
 

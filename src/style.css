@@ -219,7 +219,8 @@ dialog p { white-space: pre-wrap; line-height: 1.7; }
 #journey { z-index: 3; }
 #room { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
 #room[hidden] { display: none; }
-#bong-btn {
+/* Nút thêm ảnh đầu trang (album trống) dùng chung chỗ với Hồ sơ Bông: hai nút không bao giờ hiện cùng lúc. */
+#bong-btn, #quick-photo {
   position: fixed; left: 0.85rem; top: 0.75rem; pointer-events: auto;
   min-height: 38px; padding: 0.35rem 0.9rem; border-radius: 999px;
   background: rgba(251, 243, 224, 0.92); color: #5b2a26;
@@ -228,16 +229,30 @@ dialog p { white-space: pre-wrap; line-height: 1.7; }
   font: 600 0.86rem/1.2 "Segoe UI", system-ui, sans-serif;
   transition: transform 0.2s ease-out, background-color 0.2s;
 }
-#bong-btn:hover { transform: scale(1.04); background: #fffaf0; }
+#bong-btn:hover, #quick-photo:hover:not(:disabled) { transform: scale(1.04); background: #fffaf0; }
+#quick-photo { z-index: 6; background: #a8322f; color: #fffaf0; border-color: rgba(120, 30, 28, 0.55); touch-action: manipulation; }
+#quick-photo:hover:not(:disabled) { background: #b93a36; }
+#quick-photo:disabled { opacity: 0.85; cursor: progress; }
+#quick-photo[hidden], #quick-photo-note[hidden] { display: none; }
+#quick-photo-note {
+  position: fixed; left: 0.85rem; top: calc(0.75rem + 46px); z-index: 6; margin: 0; max-width: min(78vw, 340px);
+  padding: 0.4rem 0.7rem; border-radius: 10px; background: rgba(251, 243, 224, 0.96); color: #245337;
+  border: 1px solid rgba(47, 107, 71, 0.38); box-shadow: 0 4px 14px rgba(15, 24, 46, 0.18);
+  font: 600 0.8rem/1.35 "Segoe UI", system-ui, sans-serif; pointer-events: none;
+}
+#quick-photo-note.error { color: #8c2323; border-color: rgba(168, 50, 50, 0.45); }
 @media (max-width: 480px) {
-  #bong-btn { top: 0.55rem; left: 0.55rem; min-height: 34px; padding: 0.28rem 0.78rem; font-size: 0.8rem; }
+  #bong-btn, #quick-photo { top: 0.55rem; left: 0.55rem; min-height: 34px; padding: 0.28rem 0.78rem; font-size: 0.8rem; }
+  #quick-photo-note { left: 0.55rem; top: calc(0.55rem + 40px); }
 }
 @media (min-width: 481px) and (max-width: 900px) and (min-height: 501px) {
   /* Màn dọc cỡ máy tính bảng: đặt dưới cụm lời kể để không chạm hộp chữ ở giữa trên. */
-  #bong-btn { left: 0.85rem; top: 6.5rem; }
+  #bong-btn, #quick-photo { left: 0.85rem; top: 6.5rem; }
+  #quick-photo-note { top: calc(6.5rem + 46px); }
 }
 @media (max-height: 500px) {
-  #bong-btn { top: 0.45rem; left: 0.55rem; min-height: 34px; padding: 0.25rem 0.75rem; font-size: 0.78rem; }
+  #bong-btn, #quick-photo { top: 0.45rem; left: 0.55rem; min-height: 34px; padding: 0.25rem 0.75rem; font-size: 0.78rem; }
+  #quick-photo-note { left: 0.55rem; top: calc(0.45rem + 40px); }
 }
 .spot {
   position: absolute; left: 0; top: 0; padding: 0; border-radius: 24px;
@@ -661,7 +676,7 @@ dialog p { white-space: pre-wrap; line-height: 1.7; }
 @media (prefers-reduced-motion: reduce) {
   .spot::after { animation: none; }
   .tree3d-viewer-card { animation: none; }
-  .hook, #bong-btn, #room-hover, #room-hover .rh-photo, #memory button.tree3d-tab, #memory button.tree3d-keep { transition: none; }
+  .hook, #bong-btn, #quick-photo, #room-hover, #room-hover .rh-photo, #memory button.tree3d-tab, #memory button.tree3d-keep { transition: none; }
 }
 
 /* Ngôi sao bí mật và tấm thiệp ẩn. */

@@ -102,6 +102,12 @@ export class MemoryRoom {
    */
   onHover: ((id: SpotId | null, box: DOMRect | null) => void) | null = null;
   private hoverCard: RoomHoverController;
+  /** Nút "Thêm ảnh" ở đầu trang: hiện từ cảnh 1 khi album của người nhận còn trống, chọn ảnh là tự lưu. */
+  private quickBtn = make('button', '', '📷 Thêm ảnh');
+  private quickInput = make('input');
+  private quickNote = make('p');
+  private quickReady = false;
+  private quickTimer = 0;
 
   constructor(private o: RoomOptions) {
     try {
@@ -165,7 +171,94 @@ export class MemoryRoom {
       o.hold(false);
       this.maybeCelebrate();
     });
-    document.body.append(this.root, this.dialog);
+    this.quickBtn.id = 'quick-photo';
+    this.quickBtn.type = 'button';
+    this.quickBtn.hidden = true;
+    this.quickInput.type = 'file';
+    this.quickInput.accept = 'image/*';
+    this.quickInput.multiple = true;
+    this.quickInput.className = 'sr-only';
+    this.quickInput.tabIndex = -1;
+    this.quickNote.id = 'quick-photo-note';
+    this.quickNote.setAttribute('aria-live', 'polite');
+    this.quickNote.hidden = true;
+    this.quickBtn.addEventListener('click', () => {
+      if (this.photoBusy) return;
+      this.quickInput.value = '';
+      this.quickInput.click();
+    });
+    this.quickInput.addEventListener('change', () => void this.quickUpload([...(this.quickInput.files ?? [])]));
+    document.body.append(this.root, this.dialog, this.quickBtn, this.quickInput, this.quickNote);
+  }
+
+  /** Gọi sau khi cảnh đầu đã hiện: chỉ nối album khi link có mã album và khóa, để không tốn mạng lúc mở trang. */
+  initQuickAdd() {
+    if (!this.o.gift.a || !/[#&]k=/.test(location.hash)) return;
+    void this.prepare().then(() => {
+      this.quickReady = true;
+      this.syncQuick();
+    });
+  }
+
+  private syncQuick() {
+    const show = this.quickReady && Boolean(this.cloud) && !this.shown && (this.own.length === 0 || this.photoBusy);
+    if (this.quickBtn.hidden === show) this.quickBtn.hidden = !show;
+    this.quickBtn.disabled = this.photoBusy;
+    if (!show && !this.photoBusy) this.quickNote.hidden = true;
+  }
+
+  private setQuickNote(text: string, tone: '' | 'ok' | 'error' = '', ms = 0) {
+    clearTimeout(this.quickTimer);
+    this.quickNote.textContent = text;
+    this.quickNote.className = tone;
+    this.quickNote.hidden = !text;
+    if (ms) this.quickTimer = window.setTimeout(() => { this.quickNote.hidden = true; }, ms);
+  }
+
+  /**
+   * Nén, mã hóa rồi lưu lần lượt từng ảnh (không quá chỗ còn trống của album).
+   * Lỗi giữa chừng thì dừng, các ảnh trước đó vẫn đã lưu.
+   */
+  private async uploadFiles(files: File[], progress: (i: number, n: number) => void): Promise<{ added: number; error: unknown }> {
+    const cloud = this.cloud;
+    const images = files.filter((f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|heic|heif|avif)$/i.test(f.name));
+    const room = Math.max(0, MAX_CLOUD_PHOTOS - this.own.length);
+    const list = images.slice(0, room);
+    let added = 0;
+    if (!cloud) return { added, error: new CloudError('Link này chưa có album ảnh.', 'auth') };
+    if (!list.length) return { added, error: new CloudError(room ? 'Chưa chọn được ảnh nào.' : `Album đã đủ ${MAX_CLOUD_PHOTOS} ảnh.`, 'limit') };
+    for (const file of list) {
+      progress(added + 1, list.length);
+      try {
+        await cloud.add(await cloud.prepareUpload(file, ''));
+        added++;
+      } catch (error) {
+        return { added, error };
+      }
+    }
+    return { added, error: images.length > list.length ? new CloudError(`Album chỉ chứa ${MAX_CLOUD_PHOTOS} ảnh, đã lưu ${added} ảnh đầu.`, 'limit') : null };
+  }
+
+  private async quickUpload(files: File[]) {
+    if (!files.length || this.photoBusy || !this.cloud) return;
+    this.photoBusy = true;
+    this.syncQuick();
+    this.photoView?.sync();
+    const { added, error } = await this.uploadFiles(files, (i, n) => {
+      this.quickBtn.textContent = n > 1 ? `Đang lưu ${i}/${n}...` : 'Đang lưu ảnh...';
+    });
+    this.needsReload = added > 0;
+    if (added) {
+      try { for (const old of await this.refreshCloud()) old.revoke(); } catch { /* đã lưu, lần mở hộp ảnh sau sẽ nạp lại */ }
+    }
+    this.photoBusy = false;
+    this.quickBtn.textContent = '📷 Thêm ảnh';
+    this.photoView?.reload();
+    const msg = error instanceof CloudError ? error.message : error ? 'Có trục trặc nhỏ, thử lại nhé.' : '';
+    if (added) this.setQuickNote(`Đã lưu ${added} ảnh${msg ? ` · ${msg}` : ''} · Xem và sửa ở dây ảnh cảnh 7`, msg ? 'error' : 'ok', 6000);
+    else this.setQuickNote(msg, 'error', 6000);
+    // Vẫn hiện thông báo dù nút đã ẩn (album đã có ảnh).
+    this.quickBtn.hidden = !(this.cloud && !this.shown && this.own.length === 0);
   }
 
   get count() {
@@ -272,6 +365,7 @@ export class MemoryRoom {
       this.shown = visible;
       this.root.hidden = !visible;
       if (!visible) { this.silence(); this.endDream(false); this.setHover(null); }
+      this.syncQuick();
     }
     if (!visible) return;
     const layout = this.o.stage.room;
@@ -525,6 +619,14 @@ export class MemoryRoom {
     toolbar.hidden = true;
     const addBtn = make('button', 'photo-primary', 'Thêm ảnh');
     addBtn.type = 'button';
+    // Thêm ảnh: chọn xong là tự lưu (được chọn nhiều ảnh), lời ghi thêm sau bằng nút Sửa.
+    const addInput = make('input');
+    addInput.type = 'file';
+    addInput.accept = 'image/*';
+    addInput.multiple = true;
+    addInput.className = 'sr-only';
+    addInput.tabIndex = -1;
+    toolbar.append(addInput);
     const quota = make('span', 'photo-quota');
     toolbar.append(addBtn, quota);
     foot.append(nav, toolbar);
@@ -593,7 +695,8 @@ export class MemoryRoom {
         addBtn.textContent = full ? 'Đã đủ 12 ảnh' : 'Thêm ảnh';
         quota.textContent = `${this.own.length}/${MAX_CLOUD_PHOTOS} ảnh`;
       }
-      saveBtn.disabled = this.photoBusy || !selectedFile;
+      const captionChanged = Boolean(replaceTarget) && captionInput.value.trim() !== (replaceTarget?.caption ?? '').trim();
+      saveBtn.disabled = this.photoBusy || (!selectedFile && !captionChanged);
       cancelBtn.disabled = this.photoBusy;
       fileInput.disabled = this.photoBusy;
       captionInput.disabled = this.photoBusy;
@@ -618,10 +721,10 @@ export class MemoryRoom {
       selectedFile = null;
       fileInput.value = '';
       clearPreview();
-      compTitle.textContent = target ? 'Đổi ảnh này' : 'Thêm ảnh mới';
-      pickText.textContent = 'Chọn ảnh từ máy';
+      compTitle.textContent = target ? 'Sửa ảnh này' : 'Thêm ảnh mới';
+      pickText.textContent = target ? 'Đổi sang ảnh khác (không bắt buộc)' : 'Chọn ảnh từ máy';
       captionInput.value = target?.caption ?? '';
-      saveBtn.textContent = target ? 'Lưu ảnh mới' : 'Lưu ảnh';
+      saveBtn.textContent = target ? 'Lưu thay đổi' : 'Lưu ảnh';
       setStatus('');
       gallery.hidden = true;
       composer.hidden = false;
@@ -670,7 +773,7 @@ export class MemoryRoom {
           const row = make('div', 'photo-card-actions');
           const showDefault = () => {
             row.replaceChildren();
-            const swap = make('button', 'ghost photo-mini', 'Đổi ảnh');
+            const swap = make('button', 'ghost photo-mini', 'Sửa');
             const del = make('button', 'ghost photo-mini photo-danger-ghost', 'Xóa');
             swap.type = del.type = 'button';
             swap.disabled = del.disabled = this.photoBusy;
@@ -757,11 +860,15 @@ export class MemoryRoom {
     });
 
     const runSave = () => {
-      const file = selectedFile;
-      if (!file) return;
       const target = replaceTarget;
+      if (!selectedFile && !target) return;
       const caption = captionInput.value;
       return guarded('Đang nén và mã hóa ảnh...', async () => {
+        // Chỉ sửa lời ghi: dùng lại chính ảnh đang có.
+        const file = selectedFile ?? await (async () => {
+          const blob = await (await fetch(await target!.load())).blob();
+          return new File([blob], 'anh', { type: blob.type || 'image/jpeg' });
+        })();
         const payload = await this.cloud!.prepareUpload(file, caption);
         setStatus('Đang gửi ảnh lên album...');
         if (target) {
@@ -783,7 +890,28 @@ export class MemoryRoom {
     strip.addEventListener('scroll', refreshStrip, { passive: true });
     prev.addEventListener('click', () => go(current() - 1));
     next.addEventListener('click', () => go(current() + 1));
-    addBtn.addEventListener('click', () => openComposer(null));
+    addBtn.addEventListener('click', () => {
+      if (this.photoBusy) return;
+      addInput.value = '';
+      addInput.click();
+    });
+    addInput.addEventListener('change', () => {
+      const files = [...(addInput.files ?? [])];
+      if (!files.length) return;
+      void guarded('Đang nén và mã hóa ảnh...', async () => {
+        const before = this.own.length;
+        const { added, error } = await this.uploadFiles(files, (i, n) => setStatus(n > 1 ? `Đang lưu ảnh ${i}/${n}...` : 'Đang lưu ảnh...'));
+        if (added) {
+          const last = before + added;
+          let ok = added > 1 ? `Đã thêm ${added} ảnh! Bấm Sửa dưới ảnh để ghi lời.` : 'Đã thêm ảnh! Bấm Sửa dưới ảnh để ghi lời.';
+          if (mode === 'line' && last > 4) ok += ' Ảnh từ số 5 trở đi nằm trong Rương kỷ niệm.';
+          else if (mode === 'trunk' && last <= 4) ok += ' 4 ảnh đầu treo trên dây ảnh dưới lò sưởi.';
+          await finishRefresh(mode === 'line' ? Math.min(3, before) : Math.max(0, before - 4), ok);
+        }
+        if (error) throw error;
+      });
+    });
+    captionInput.addEventListener('input', syncControls);
     cancelBtn.addEventListener('click', () => { setStatus(''); closeComposer(); });
     saveBtn.addEventListener('click', () => void runSave());
     fileInput.addEventListener('change', () => {

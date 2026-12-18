@@ -153,6 +153,12 @@ function start() {
   /** Ngón tay đang làm gì: chưa rõ, cuộn trang, hay vuốt ve. Chốt một lần cho tới khi nhấc tay. */
   let touchIntent: 'none' | 'scroll' | 'pet' = 'none';
   let touchOrigin = { x: 0, y: 0 };
+  /** Thời gian (giây) mỗi lần chuyển: một cảnh, mở bìa thư, và nhảy xa thêm mỗi cảnh (chấm hành trình, Home/End). */
+  const SPEED = { scene: 1.4, intro: 2.2, jumpBase: 1.3, jumpPerScene: 0.18, jumpMax: 2.6 };
+  const jumpTime = (to: number) => {
+    const scenes = Math.abs(to - restP()) / Math.max(0.001, stops[2] - stops[1]);
+    return Math.min(SPEED.jumpMax, SPEED.jumpBase + SPEED.jumpPerScene * Math.max(0, scenes - 1));
+  };
   /** Các chỗ dừng: bìa thư, giữa từng cảnh, rồi cuối truyện (nút mở thư). */
   const stops = [0, ...SCENES.map((_, i) => sceneTargetP(i)), 1];
   let busyUntil = 0;
@@ -166,9 +172,9 @@ function start() {
     heading = p;
     headingDir = dir;
     busyUntil = now + duration * 1000 + 40;
-    // Vuốt tiếp cùng chiều hay đảo chiều đều nhận gần như ngay, để lướt nhanh qua nhiều cảnh được.
-    interruptAt = now + Math.min(180, duration * 200);
-    reverseAt = now + Math.min(160, duration * 180);
+    // Vuốt tiếp cùng chiều nhận sau ~0,5 giây (lướt liền nhiều cảnh vẫn được nhưng không vụt qua), đảo chiều gần như ngay.
+    interruptAt = now + Math.min(520, duration * 380);
+    reverseAt = now + Math.min(200, duration * 180);
     advance(now); // bắt đầu từ đúng chỗ đang hiện, kể cả khi ngắt giữa chừng
     tween = { from: scrollP, to: clampP(p), start: now, ms: duration * 1000, ease: tween ? easeOut : easeInOut };
     if (duration <= 0) settle();
@@ -188,7 +194,7 @@ function start() {
     const at = moving && headingDir === dir ? heading : scrollP;
     const next = dir > 0 ? stops.find((v) => v > at + 0.004) : [...stops].reverse().find((v) => v < at - 0.004);
     if (next === undefined) return;
-    go(next, Math.min(at, next) < stops[1] - 0.004 ? 1.65 : 0.95, dir);
+    go(next, Math.min(at, next) < stops[1] - 0.004 ? SPEED.intro : SPEED.scene, dir);
   };
   const inDialog = (target: EventTarget | null) => target instanceof Element && target.closest('dialog') !== null;
   let wheelAccum = 0;
@@ -253,7 +259,7 @@ function start() {
     if (Math.abs(wheelAccum) >= 18) {
       const dir: 1 | -1 = wheelAccum > 0 ? 1 : -1;
       wheelAccum = 0;
-      wheelCoolUntil = now + 320;
+      wheelCoolUntil = now + 650; // một cú lăn chuột hay vuốt trackpad (cả đuôi quán tính) chỉ đi một cảnh
       step(dir);
     }
   }, { passive: false });
@@ -264,8 +270,8 @@ function start() {
     if (!down && !up && e.key !== 'Home' && e.key !== 'End') return;
     e.preventDefault();
     if (document.querySelector('dialog[open]')) return;
-    if (e.key === 'Home') go(0, 1);
-    else if (e.key === 'End') go(1, 1);
+    if (e.key === 'Home') go(0, jumpTime(0));
+    else if (e.key === 'End') go(1, jumpTime(1));
     else step(down ? 1 : -1);
   });
   addEventListener('touchstart', (e) => {
@@ -339,7 +345,7 @@ function start() {
     btn.className = 'step';
     btn.setAttribute('aria-label', `Cảnh ${i + 1}: ${s.title}`);
     btn.title = `${i + 1}. ${s.title}`;
-    btn.addEventListener('click', () => go(sceneTargetP(i), 1));
+    btn.addEventListener('click', () => go(sceneTargetP(i), jumpTime(sceneTargetP(i))));
     journey.appendChild(btn);
     stepButtons.push(btn);
   });
@@ -378,6 +384,8 @@ function start() {
     openLetter: () => openLetter(),
     hold: setHold,
   });
+  // Nút "Thêm ảnh" đầu trang: nối album sau khi cảnh đầu đã hiện để không giành mạng với tranh.
+  void stage.firstReady.then(() => setTimeout(() => room.initQuickAdd(), 600));
   const secret = new SecretEnding({
     calm,
     name: gift.t,
@@ -571,7 +579,7 @@ function start() {
   $('replay').addEventListener('click', () => {
     letter.close();
     setHold(false);
-    go(0, 1.8, -1);
+    go(0, SPEED.jumpMax, -1);
   });
   $('share').addEventListener('click', async () => {
     const button = $('share');
