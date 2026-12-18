@@ -365,7 +365,18 @@ export class Effects {
     return text.replace(/\{ten\}/g, () => this.giftName);
   }
 
+  /** Ngón tay đặt lên Bông: vuốt hướng nào cũng là nựng, không sang cảnh. */
+  overCat(x: number, y: number) {
+    const cb = this.cat.bounds;
+    return Math.hypot(x - cb.x, y - cb.y) < cb.r * 1.2;
+  }
+
   private emit(x: number, y: number, kind: FloatNote['kind'], text?: string) {
+    // Chạm dồn dập trên điện thoại: giữ số chữ/hạt bay lên có hạn để khung hình không bị giật.
+    if (this.notes.length >= 48) {
+      const spare = this.notes.findIndex((n) => n.kind !== 'text');
+      this.notes.splice(spare < 0 ? 0 : spare, 1);
+    }
     this.notes.push({
       x: clamp(x + (Math.random() - 0.5) * 14, 96, this.w - 96),
       y,

@@ -127,8 +127,10 @@ function start() {
    * tự cuộn gốc và giành cử chỉ với thư viện cuộn, làm cảnh giật qua lại. Mỗi lần lăn hay vuốt đi đúng một cảnh.
    */
   let scrollP = 0;
-  let tween: { from: number; to: number; start: number; ms: number } | null = null;
-  const ease = (t: number) => 0.5 - 0.5 * Math.cos(Math.PI * t);
+  let tween: { from: number; to: number; start: number; ms: number; ease: (t: number) => number } | null = null;
+  const easeInOut = (t: number) => 0.5 - 0.5 * Math.cos(Math.PI * t);
+  /** Nối tiếp khi đang chạy: bắt đầu bằng đà sẵn có thay vì đứng lại rồi tăng tốc (đỡ cảm giác giật cục). */
+  const easeOut = (t: number) => 1 - (1 - t) ** 3;
   const clampP = (v: number) => Math.min(1, Math.max(0, v));
   /** Chỗ sẽ dừng: đích của đoạn đang chạy, hoặc chỗ đang đứng. */
   const restP = () => (tween ? tween.to : scrollP);
@@ -141,9 +143,10 @@ function start() {
     if (!tween) return;
     const t = tween.ms > 0 ? (now - tween.start) / tween.ms : 1;
     if (t >= 1) settle();
-    else scrollP = tween.from + (tween.to - tween.from) * ease(Math.max(0, t));
+    else scrollP = tween.from + (tween.to - tween.from) * tween.ease(Math.max(0, t));
   };
   const pointer: Pointer = { x: 0, y: 0, vx: 0, vy: 0, active: false, scrolling: false };
+  let frame: Frame = frameAt(0);
   let last = { x: 0, y: 0, time: 0 };
   let mouseNx = 0;
   let camNx = 0;
@@ -163,11 +166,11 @@ function start() {
     heading = p;
     headingDir = dir;
     busyUntil = now + duration * 1000 + 40;
-    // Cho phép ngắt sớm khi đã đi quá ~42% đoạn chuyển, hoặc đảo chiều gần như tức thì để cuộn không bị cảm giác đơ.
-    interruptAt = now + duration * 420;
-    reverseAt = now + Math.min(200, duration * 220);
+    // Vuốt tiếp cùng chiều hay đảo chiều đều nhận gần như ngay, để lướt nhanh qua nhiều cảnh được.
+    interruptAt = now + Math.min(180, duration * 200);
+    reverseAt = now + Math.min(160, duration * 180);
     advance(now); // bắt đầu từ đúng chỗ đang hiện, kể cả khi ngắt giữa chừng
-    tween = { from: scrollP, to: clampP(p), start: now, ms: duration * 1000 };
+    tween = { from: scrollP, to: clampP(p), start: now, ms: duration * 1000, ease: tween ? easeOut : easeInOut };
     if (duration <= 0) settle();
     startLoop(); // phòng khi vòng vẽ đang nghỉ
   };
@@ -197,6 +200,12 @@ function start() {
   let touchMulti = false;
   /** Đã chặn cuộn gốc cho cử chỉ này chưa (chỉ chặn khi ngón tay đã thật sự di chuyển, để chạm không bị nuốt). */
   let touchMoved = false;
+  let touchStartAt = 0;
+  /** Ngón đặt xuống trên Bông: vuốt ngang hay chéo đều là nựng, chỉ vuốt gần thẳng đứng mới sang cảnh. */
+  let touchOnCat = false;
+  /** Lần nhấc tay gần nhất: click giả trình duyệt bắn sau đó bị bỏ, vì chạm đã được xử lý ở touchend. */
+  let lastTouchEnd = -1e9;
+  const isControl = (target: EventTarget | null) => target instanceof Element && target.closest('button, a, input, textarea, dialog, nav') !== null;
 
   const move = (x: number, y: number) => {
     const now = performance.now();
@@ -269,8 +278,10 @@ function start() {
     swiped = false;
     touchMulti = false;
     touchMoved = false;
-    touchIntent = 'none';
+    touchStartAt = performance.now();
     touchOrigin = { x: t.clientX, y: t.clientY };
+    touchIntent = 'none';
+    touchOnCat = frame.kind === 'hold' && !isControl(e.target) && effects.overCat(t.clientX, t.clientY);
     // Chưa tính là tương tác cho tới khi rõ hướng; chạm tại chỗ đã có sự kiện click lo.
     Object.assign(pointer, { vx: 0, vy: 0, active: false, scrolling: false });
   }, { passive: true });
@@ -285,7 +296,7 @@ function start() {
     if (touchMoved && !touchMulti && e.cancelable && !inDialog(e.target)) e.preventDefault();
     if (touchIntent === 'none') {
       if (Math.max(adx, ady) <= 10) return;
-      touchIntent = ady >= adx * 0.9 ? 'scroll' : 'pet';
+      touchIntent = ady >= adx * (touchOnCat ? 2 : 0.9) ? 'scroll' : 'pet';
     }
     pointer.scrolling = touchIntent === 'scroll';
     move(t.clientX, t.clientY);
@@ -301,17 +312,23 @@ function start() {
     pointer.scrolling = false;
   };
   addEventListener('touchend', (e) => {
-    // Hất nhanh: ngón tay nhấc lên trước khi touchmove kịp vượt ngưỡng.
     const t = e.changedTouches[0];
-    if (t && e.touches.length === 0 && !swiped && !touchMulti && touchIntent !== 'pet' && !inDialog(e.target)) {
+    if (t && e.touches.length === 0 && !swiped && !touchMulti && !inDialog(e.target)) {
       const dy = touchOrigin.y - t.clientY;
       const adx = Math.abs(t.clientX - touchOrigin.x);
-      if (Math.abs(dy) > 20 && Math.abs(dy) >= adx * 0.9) {
+      if (Math.max(adx, Math.abs(dy)) < 12 && performance.now() - touchStartAt < 650) {
+        // Chạm tại chỗ: tự xử lý ở đây. iPhone (Safari, Messenger, Zalo) không bắn click lên window khi chạm vào canvas.
+        if (!isControl(e.target)) effects.tap(t.clientX, t.clientY, frame);
+      } else if (touchIntent !== 'pet' && Math.abs(dy) > 20 && Math.abs(dy) >= adx * 0.9) {
+        // Hất nhanh: ngón tay nhấc lên trước khi touchmove kịp vượt ngưỡng.
         swiped = true;
         step(dy > 0 ? 1 : -1);
       }
     }
-    if (e.touches.length === 0) endTouch();
+    if (e.touches.length === 0) {
+      lastTouchEnd = performance.now();
+      endTouch();
+    }
   }, { passive: true });
   addEventListener('touchcancel', endTouch, { passive: true });
 
@@ -330,9 +347,9 @@ function start() {
   chapterLabel.className = 'chapter-label';
   journey.appendChild(chapterLabel);
 
-  let frame: Frame = frameAt(0);
   addEventListener('click', (e) => {
-    if (!(e.target as HTMLElement).closest('button, dialog, nav')) effects.tap(e.clientX, e.clientY, frame);
+    if (performance.now() - lastTouchEnd < 800) return; // chạm cảm ứng đã xử lý ở touchend
+    if (!isControl(e.target)) effects.tap(e.clientX, e.clientY, frame);
   });
 
   // Chỗ đang xem trước khi tải lại (xoay máy) hoặc ?p= trong link.

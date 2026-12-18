@@ -25,8 +25,8 @@
 - Xác minh: `npm run build` đạt; Playwright WebKit `390×844` trên `dist/` 22/22 `ALL_PASS` (7 cảnh lên/xuống, đứng yên, hất nhanh, tap, vuốt ngang, 2 ngón, đảo chiều/ngắt giữa chừng, hộp thư, wheel + phím, chấm hành trình, xoay máy giữ cảnh, `?p=`, 25 vòng dồn dập, 0 lỗi). Script: scratchpad `swipe.mjs` (cần `npx vite preview --port 4178`).
 
 ## Next Task (Start Here)
-1. ✅ Đã commit vá cuộn (`756c1b5`) và gỡ `lenis` (`package.json`, lockfile, `data-lenis-prevent` ở `src/memory.ts`, `src/secret.ts`). **Chờ bạn duyệt `git push`.**
-2. **Bạn thử iPhone/iPad thật** trong Messenger & Zalo: vuốt đủ 7 cảnh lên/xuống, đứng ở cảnh 3 xem Bông còn giật không, chạm vật/Bông, xoay máy, mở thư/album/Cây thông 3D ~15–20 vòng → tick T5 & Việc 14.
+1. **Vá đợt 2 (phản hồi máy thật 18/12) xong, chưa commit:** chạm vật qua `touchend` (iPhone không bắn `click` lên window), nựng Bông khi vuốt ngang/chéo bắt đầu trên mèo, lướt nhanh nhận sau 180 ms + giữ đà, `touch-action: manipulation`, giới hạn 48 chữ/hạt. Files: `src/main.ts`, `src/fx.ts`, `src/style.css`, `docs/NHAT_KY.md`. Chờ bạn duyệt commit + `git push` (local đang trước `origin` 2 commit: `756c1b5`, `a814cb0`).
+2. **Bạn thử iPhone thật trên bản MỚI** (sau khi đăng): chạm người tuyết/hòm thư/chim, nựng Bông (vuốt ngang qua lại trên mèo), hất nhanh nhiều cảnh liền, chạm nhanh liên tục, đứng lâu cảnh 3. Nếu còn lỗi: quay video kèm cảnh số mấy.
 3. **Việc 15** (bạn đưa dữ liệu thật): `src/bong.ts`, `work/bong/`, `work/photos/`, `work/gifts.json`, xóa `testalbum2026a01` → `process-photos` → `cloud-albums` → `make-gifts` → Netlify + QR.
 
 ## Blockers / Decisions
