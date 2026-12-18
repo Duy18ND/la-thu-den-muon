@@ -1,10 +1,12 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; background: #16213a; color: #2f2723; font-family: "Segoe UI", system-ui, sans-serif; }
 /* Cảm ứng: chặn kéo xuống tải lại, bôi đen khi giữ lâu, chớp xanh và chạm đúp phóng to. Chữ trong hộp thoại vẫn chép được. */
-html { overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
+/* Không có cuộn trang thật: tiến độ truyện do JS giữ (src/main.ts), để iPhone Messenger/Zalo không tự cuộn hay bật tắt thanh công cụ. */
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+html { -webkit-tap-highlight-color: transparent; }
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 dialog { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
-#stage { touch-action: pan-y pinch-zoom; }
+#stage { touch-action: pinch-zoom; }
 button { touch-action: manipulation; }
 body.interactive { cursor: pointer; }
 canvas { position: fixed; inset: 0; width: 100vw; height: 100dvh; display: block; }
@@ -197,7 +199,7 @@ dialog p { white-space: pre-wrap; line-height: 1.7; }
 /* Điện thoại hẹp và điện thoại xoay ngang */
 @media (max-width: 480px) {
   #sound-btn { top: 0.55rem; right: 0.55rem; width: 34px; height: 34px; font-size: 0.92rem; }
-  #story-hud { top: 2.75rem; width: 92vw; gap: 0.25rem; }
+  #story-hud { top: 3.15rem; width: 92vw; gap: 0.25rem; }
   #caption { padding: 0.45rem 0.8rem; font-size: 1rem; }
   #prompt { font-size: 0.78rem; padding: 0.18rem 0.65rem; }
   #journey { bottom: 0.4rem; gap: 0.22rem; padding: 0.24rem 0.55rem; }

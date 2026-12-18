@@ -1,5 +1,3 @@
-import Lenis from 'lenis';
-import 'lenis/dist/lenis.css';
 import '@fontsource/noto-serif/400-italic.css';
 import '@fontsource/noto-serif/600.css';
 import '@fontsource/noto-serif/700.css';
@@ -13,7 +11,7 @@ import { ROOM_SCENE } from './room';
 import { SecretEnding } from './secret';
 import { SoundEngine } from './sound';
 import { Stage, isPortrait } from './stage';
-import { CAPTIONS, KEEPSAKES, SCENES, TOTAL, frameAt, sceneTargetP, type Frame, type KeepsakeId } from './story';
+import { CAPTIONS, KEEPSAKES, SCENES, frameAt, sceneTargetP, type Frame, type KeepsakeId } from './story';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const params = new URLSearchParams(location.search);
@@ -30,7 +28,6 @@ const promptEl = $('prompt');
 const journey = $('journey');
 const openButton = $<HTMLButtonElement>('open');
 const letter = $<HTMLDialogElement>('letter');
-$('spacer').style.height = `${TOTAL * 72 + 100}vh`;
 const showLetterText = () => {
   $('letter-name').textContent = `Gửi ${gift.t},`;
   $('letter-text').textContent = gift.l;
@@ -90,7 +87,6 @@ function start() {
   let lastWidth = innerWidth;
   let lastHeight = innerHeight;
   let leaving = false;
-  let keep: number | null = null;
   let barTimer = 0;
   /**
    * Xoay máy giữa dọc và ngang đổi bộ tranh (9:16 hay 16:9): tải lại trang, giữ nguyên chỗ đang xem.
@@ -100,8 +96,7 @@ function start() {
     if (leaving) return true;
     if (isPortrait() === stage.portraitMode || document.querySelector('dialog[open]')) return false;
     leaving = true;
-    history.replaceState({ p: keep ?? previousP }, '');
-    history.scrollRestoration = 'manual';
+    history.replaceState({ p: restP() }, '');
     location.reload();
     return true;
   };
@@ -121,21 +116,33 @@ function start() {
     lastWidth = innerWidth;
     lastHeight = innerHeight;
     if (swapArt()) return;
-    // Xoay máy làm trang cao thấp khác đi, phải trả cuộn về đúng tiến độ đang xem.
-    // Một lần xoay có thể bắn nhiều sự kiện: giữ tiến độ của lần đầu.
-    // Đang chạy giữa hai cảnh thì về thẳng cảnh đích, không đứng lưng chừng.
-    keep ??= performance.now() < busyUntil ? heading : previousP;
+    // Tiến độ p không phụ thuộc chiều cao trang. Đang chạy giữa hai cảnh thì về thẳng cảnh đích, không đứng lưng chừng.
+    settle();
     resize();
-    requestAnimationFrame(() => {
-      lenis.resize();
-      if (keep !== null) lenis.scrollTo(keep * lenis.limit, { immediate: true, force: true });
-      keep = null;
-    });
   });
   resize();
 
-  // Lenis không tự cuộn theo bánh xe: mỗi lần lăn hay vuốt đi đúng một cảnh (xem go/step bên dưới).
-  const lenis = new Lenis({ lerp: calm ? 1 : 0.16, virtualScroll: () => false });
+  /**
+   * Tiến độ truyện p (0..1) do JS tự giữ, không dùng cuộn trang thật: trình duyệt trong Messenger/Zalo trên iPhone
+   * tự cuộn gốc và giành cử chỉ với thư viện cuộn, làm cảnh giật qua lại. Mỗi lần lăn hay vuốt đi đúng một cảnh.
+   */
+  let scrollP = 0;
+  let tween: { from: number; to: number; start: number; ms: number } | null = null;
+  const ease = (t: number) => 0.5 - 0.5 * Math.cos(Math.PI * t);
+  const clampP = (v: number) => Math.min(1, Math.max(0, v));
+  /** Chỗ sẽ dừng: đích của đoạn đang chạy, hoặc chỗ đang đứng. */
+  const restP = () => (tween ? tween.to : scrollP);
+  /** Nhảy thẳng tới đích của đoạn đang chạy. */
+  const settle = () => {
+    scrollP = restP();
+    tween = null;
+  };
+  const advance = (now: number) => {
+    if (!tween) return;
+    const t = tween.ms > 0 ? (now - tween.start) / tween.ms : 1;
+    if (t >= 1) settle();
+    else scrollP = tween.from + (tween.to - tween.from) * ease(Math.max(0, t));
+  };
   const pointer: Pointer = { x: 0, y: 0, vx: 0, vy: 0, active: false, scrolling: false };
   let last = { x: 0, y: 0, time: 0 };
   let mouseNx = 0;
@@ -159,7 +166,10 @@ function start() {
     // Cho phép ngắt sớm khi đã đi quá ~42% đoạn chuyển, hoặc đảo chiều gần như tức thì để cuộn không bị cảm giác đơ.
     interruptAt = now + duration * 420;
     reverseAt = now + Math.min(200, duration * 220);
-    lenis.scrollTo(p * lenis.limit, { duration, immediate: calm, easing: (t) => 0.5 - 0.5 * Math.cos(Math.PI * t) });
+    advance(now); // bắt đầu từ đúng chỗ đang hiện, kể cả khi ngắt giữa chừng
+    tween = { from: scrollP, to: clampP(p), start: now, ms: duration * 1000 };
+    if (duration <= 0) settle();
+    startLoop(); // phòng khi vòng vẽ đang nghỉ
   };
   /** Sang chỗ dừng kế tiếp (1) hoặc trước đó (-1). Có thể ngắt mượt giữa chừng thay vì khóa cứng suốt đoạn chuyển. */
   const step = (dir: 1 | -1) => {
@@ -171,8 +181,8 @@ function start() {
       if (sameDir && now < interruptAt) return;
       if (!sameDir && now < reverseAt) return;
     }
-    const cur = lenis.limit > 0 ? lenis.scroll / lenis.limit : 0;
-    const at = moving && headingDir === dir ? heading : cur;
+    advance(now);
+    const at = moving && headingDir === dir ? heading : scrollP;
     const next = dir > 0 ? stops.find((v) => v > at + 0.004) : [...stops].reverse().find((v) => v < at - 0.004);
     if (next === undefined) return;
     go(next, Math.min(at, next) < stops[1] - 0.004 ? 1.65 : 0.95, dir);
@@ -183,6 +193,10 @@ function start() {
   let wheelCoolUntil = 0;
   let wheelPeak = 0;
   let swiped = false;
+  /** Cử chỉ này đã có lúc hai ngón (phóng to): không tính là vuốt sang cảnh. */
+  let touchMulti = false;
+  /** Đã chặn cuộn gốc cho cử chỉ này chưa (chỉ chặn khi ngón tay đã thật sự di chuyển, để chạm không bị nuốt). */
+  let touchMoved = false;
 
   const move = (x: number, y: number) => {
     const now = performance.now();
@@ -247,26 +261,36 @@ function start() {
   });
   addEventListener('touchstart', (e) => {
     const t = e.touches[0];
+    if (e.touches.length > 1) {
+      touchMulti = true;
+      touchIntent = 'scroll';
+      return; // ngón thứ hai: giữ nguyên điểm đầu của ngón thứ nhất
+    }
     swiped = false;
-    touchIntent = e.touches.length > 1 ? 'scroll' : 'none';
+    touchMulti = false;
+    touchMoved = false;
+    touchIntent = 'none';
     touchOrigin = { x: t.clientX, y: t.clientY };
     // Chưa tính là tương tác cho tới khi rõ hướng; chạm tại chỗ đã có sự kiện click lo.
     Object.assign(pointer, { vx: 0, vy: 0, active: false, scrolling: false });
   }, { passive: true });
   addEventListener('touchmove', (e) => {
     const t = e.touches[0];
-    // Một ngón thì trang không tự trôi (và không kéo xuống tải lại); hai ngón vẫn phóng to được.
-    if (e.touches.length === 1 && e.cancelable && !inDialog(e.target)) e.preventDefault();
+    if (e.touches.length > 1) touchMulti = true;
+    const adx = Math.abs(t.clientX - touchOrigin.x);
+    const ady = Math.abs(t.clientY - touchOrigin.y);
+    // Một ngón đã di chuyển thì trang không tự trôi (và không kéo xuống tải lại); hai ngón vẫn phóng to được.
+    // Trong hộp thoại (thư, album, cây thông 3D) để trình duyệt tự cuộn.
+    if (!touchMoved && !touchMulti && Math.max(adx, ady) > 6) touchMoved = true;
+    if (touchMoved && !touchMulti && e.cancelable && !inDialog(e.target)) e.preventDefault();
     if (touchIntent === 'none') {
-      const adx = Math.abs(t.clientX - touchOrigin.x);
-      const ady = Math.abs(t.clientY - touchOrigin.y);
       if (Math.max(adx, ady) <= 10) return;
       touchIntent = ady >= adx * 0.9 ? 'scroll' : 'pet';
     }
     pointer.scrolling = touchIntent === 'scroll';
     move(t.clientX, t.clientY);
     const dy = touchOrigin.y - t.clientY;
-    if (touchIntent === 'scroll' && !swiped && e.touches.length === 1 && Math.abs(dy) > 26 && !inDialog(e.target)) {
+    if (touchIntent === 'scroll' && !swiped && !touchMulti && Math.abs(dy) > 24 && !inDialog(e.target)) {
       swiped = true;
       step(dy > 0 ? 1 : -1);
     }
@@ -276,7 +300,19 @@ function start() {
     pointer.active = false;
     pointer.scrolling = false;
   };
-  addEventListener('touchend', endTouch, { passive: true });
+  addEventListener('touchend', (e) => {
+    // Hất nhanh: ngón tay nhấc lên trước khi touchmove kịp vượt ngưỡng.
+    const t = e.changedTouches[0];
+    if (t && e.touches.length === 0 && !swiped && !touchMulti && touchIntent !== 'pet' && !inDialog(e.target)) {
+      const dy = touchOrigin.y - t.clientY;
+      const adx = Math.abs(t.clientX - touchOrigin.x);
+      if (Math.abs(dy) > 20 && Math.abs(dy) >= adx * 0.9) {
+        swiped = true;
+        step(dy > 0 ? 1 : -1);
+      }
+    }
+    if (e.touches.length === 0) endTouch();
+  }, { passive: true });
   addEventListener('touchcancel', endTouch, { passive: true });
 
   const stepButtons: HTMLButtonElement[] = [];
@@ -299,24 +335,15 @@ function start() {
     if (!(e.target as HTMLElement).closest('button, dialog, nav')) effects.tap(e.clientX, e.clientY, frame);
   });
 
-  const forced = history.state?.p ?? params.get('p');
+  // Chỗ đang xem trước khi tải lại (xoay máy) hoặc ?p= trong link.
+  const forced = Number(history.state?.p ?? params.get('p') ?? 0);
   history.replaceState(null, '');
-  if (forced !== null) {
-    requestAnimationFrame(() => {
-      lenis.resize();
-      lenis.scrollTo(Number(forced) * lenis.limit, { immediate: true, force: true });
-    });
-  }
-  // Chrome trả lại vị trí cuộn cũ (tính bằng px của chiều màn hình trước) ngay trước hoặc sau sự kiện load.
-  // Giữ 'manual' tới khi qua hẳn lúc đó, không thì nó đè lên vị trí vừa đặt.
-  const allowRestore = () => setTimeout(() => { if (!leaving) history.scrollRestoration = 'auto'; }, 500);
-  if (document.readyState === 'complete') allowRestore();
-  else addEventListener('load', allowRestore, { once: true });
+  if (Number.isFinite(forced)) scrollP = clampP(forced);
 
   const setHold = (on: boolean) => {
     if (on) {
       dialogHeld = true;
-      lenis.stop();
+      settle(); // vòng vẽ dừng thì đoạn chuyển cũng dừng: đứng luôn ở đích
       if (rafId) {
         cancelAnimationFrame(rafId);
         rafId = 0;
@@ -324,7 +351,6 @@ function start() {
     } else {
       dialogHeld = Boolean(document.querySelector('dialog[open]'));
       if (!dialogHeld) {
-        lenis.start();
         startLoop();
       }
     }
@@ -364,10 +390,10 @@ function start() {
   let lastStepState = '';
 
   renderOneFrame = (now: number, dt: number) => {
-    lenis.raf(now);
-    const p = lenis.limit > 0 ? Math.min(1, Math.max(0, lenis.scroll / lenis.limit)) : 0;
+    advance(now);
+    const p = scrollP;
     const dp = Math.abs(p - previousP);
-    const scrollMoving = Math.abs(lenis.velocity) > 0.08 || dp > 0.00015;
+    const scrollMoving = tween !== null || dp > 0.00015;
     pointer.scrolling = touchIntent === 'scroll' || scrollMoving;
     frame = frameAt(p);
     // Chỉ lia camera nhẹ theo chuột trên máy tính và làm mượt để không giật khi chạm/nhấc tay trên điện thoại.
