@@ -62,7 +62,6 @@ export class SecretEnding {
     form.append(close);
     this.dialog.id = 'secret';
     this.dialog.setAttribute('aria-labelledby', title.id);
-    this.dialog.setAttribute('data-lenis-prevent', '');
     this.dialog.append(title, text, form);
     this.dialog.addEventListener('close', () => { o.hold(false); o.onClose(); });
 

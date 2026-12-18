@@ -151,7 +151,6 @@ export class MemoryRoom {
     this.dialog.id = 'memory';
     this.title.id = 'memory-title';
     this.dialog.setAttribute('aria-labelledby', 'memory-title');
-    this.dialog.setAttribute('data-lenis-prevent', '');
     const close = make('button', 'dialog-close', '×');
     close.type = 'button';
     close.setAttribute('aria-label', 'Đóng');
