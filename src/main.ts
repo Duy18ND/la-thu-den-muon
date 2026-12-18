@@ -211,7 +211,7 @@ function start() {
   let touchOnCat = false;
   /** Lần nhấc tay gần nhất: click giả trình duyệt bắn sau đó bị bỏ, vì chạm đã được xử lý ở touchend. */
   let lastTouchEnd = -1e9;
-  const isControl = (target: EventTarget | null) => target instanceof Element && target.closest('button, a, input, textarea, dialog, nav') !== null;
+  const isControl = (target: EventTarget | null) => target instanceof Element && target.closest('button, a, input, textarea, dialog, nav, #story-hud') !== null;
 
   const move = (x: number, y: number) => {
     const now = performance.now();
@@ -401,6 +401,24 @@ function start() {
     return room.count ? `Đã mở ${room.count}/${MEMORY_TOTAL} kỷ niệm · Chạm tấm thiệp để đọc thư` : scenePrompt;
   };
 
+  /**
+   * Điện thoại: lời kể đọc xong thì tự thu lại, chỉ còn dòng gợi ý nhỏ có 💬 để cảnh không bị che.
+   * Chạm 💬 để đọc lại, chạm khung lời kể để thu ngay. Lời kể đổi (sang cảnh, xong việc) thì hiện lại.
+   */
+  const phoneHud = matchMedia('(max-width: 480px), (max-height: 500px)');
+  let hudTimer = 0;
+  const setHudMin = (on: boolean) => {
+    clearTimeout(hudTimer);
+    document.body.classList.toggle('hud-min', on);
+  };
+  const showHud = (text: string) => {
+    setHudMin(false);
+    if (text && phoneHud.matches) hudTimer = window.setTimeout(() => setHudMin(true), Math.min(9000, Math.max(4500, 1200 + text.length * 70)));
+  };
+  caption.addEventListener('click', () => { if (phoneHud.matches) setHudMin(true); });
+  promptEl.addEventListener('click', () => { if (document.body.classList.contains('hud-min')) showHud(shown); });
+  phoneHud.addEventListener('change', () => showHud(shown));
+
   const hintEl = $('hint');
   let previous = performance.now();
   let previousP = 0;
@@ -453,6 +471,7 @@ function start() {
       shown = text;
       if (text) showCaption(caption, text, calm ? null : sceneInfo!.anim);
       caption.classList.toggle('show', text !== '');
+      showHud(text);
     }
 
     let promptText = '';

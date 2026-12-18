@@ -202,14 +202,14 @@ dialog p { white-space: pre-wrap; line-height: 1.7; }
 @media (max-width: 480px) {
   #sound-btn { top: 0.55rem; right: 0.55rem; width: 34px; height: 34px; font-size: 0.92rem; }
   #story-hud { top: 3.15rem; width: 92vw; gap: 0.25rem; }
-  #caption { padding: 0.45rem 0.8rem; font-size: 1rem; }
+  #caption { padding: 0.38rem 0.75rem; font-size: 0.9rem; line-height: 1.42; border-radius: 13px; }
   #prompt { font-size: 0.78rem; padding: 0.18rem 0.65rem; }
   #journey { bottom: 0.4rem; gap: 0.22rem; padding: 0.24rem 0.55rem; }
   #journey .chapter-label { font-size: 0.72rem; }
 }
 @media (max-height: 500px) {
   #story-hud { top: 0.45rem; width: min(calc(100vw - 6.2rem), 480px); gap: 0.2rem; }
-  #caption { font-size: 0.92rem; padding: 0.3rem 0.8rem; }
+  #caption { font-size: 0.84rem; line-height: 1.38; padding: 0.28rem 0.75rem; border-radius: 12px; }
   #prompt { font-size: 0.72rem; padding: 0.16rem 0.62rem; }
   #journey { bottom: 0.35rem; }
   #hint { font-size: 0.85rem; }
@@ -700,4 +700,14 @@ dialog p { white-space: pre-wrap; line-height: 1.7; }
   .tree3d-bar { background: linear-gradient(180deg, rgba(10, 19, 21, 0.9), rgba(8, 15, 17, 0.97)); }
   .tree3d-keepsakes { background: rgba(8, 16, 18, 0.74); }
   .tree3d-viewer { background: rgba(6, 12, 14, 0.86); }
+}
+
+/* Điện thoại: bỏ thanh chấm (vuốt là đủ), lời kể gọn và tự thu lại sau khi đọc (src/main.ts, showHud). */
+@media (max-width: 480px), (max-height: 500px) {
+  #journey { display: none; }
+  #caption { background: rgba(253, 247, 232, 0.86); }
+  #caption.show { pointer-events: auto; cursor: pointer; }
+  body.hud-min #caption { position: absolute; top: 0; opacity: 0; transform: translateY(-6px); pointer-events: none; }
+  body.hud-min #prompt.show { pointer-events: auto; cursor: pointer; }
+  body.hud-min #prompt.show::before { content: '💬 '; }
 }

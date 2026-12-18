@@ -372,7 +372,8 @@ export class MemoryRoom {
     const key = `${innerWidth}x${innerHeight}`;
     if (this.bar.key !== key) {
       const r = document.getElementById('journey')!.getBoundingClientRect();
-      this.bar = { key, left: r.left, right: r.right, top: r.top };
+      // Điện thoại ẩn thanh chọn cảnh: không còn gì để né.
+      this.bar = r.height ? { key, left: r.left, right: r.right, top: r.top } : { key, left: 0, right: 0, top: Infinity };
     }
     for (const [id, button] of this.buttons) {
       const area = layout.spots[id];
