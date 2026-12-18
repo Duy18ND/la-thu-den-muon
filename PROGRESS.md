@@ -21,6 +21,7 @@
 
 ## Last Completed & Verification
 - Đã chạy `insert into public.gift_albums` cho album `ubhxf9vw8xqzgrr2` trên Supabase SQL Editor (`Success. No rows returned`) và xác minh trực tiếp qua `POST /rest/v1/rpc/gift_list` → **`HTTP 200 []`** (trước đó là `403 Link không đúng`).
+- Claude Opus 5.5 kiểm tra trên trang thật GitHub Pages (WebKit `390×844`, link trong `work/links.csv`): cảnh 7 → dây ảnh → nút **`Thêm ảnh`** hiện, `0/12 ảnh`, thư ghi `Gửi bạn Linh,`, 0 lỗi trang.
 
 ## Next Task (Start Here)
 - Bạn mở link riêng của bạn Linh trong `work/links.csv` (hoặc quét mã QR trong `work/qr/`) trên iPhone thật trong Messenger & Zalo → lướt 7 cảnh → vào Cảnh 7 chạm dây ảnh/rương để thấy nút **`Thêm ảnh`** và thử tải ảnh thật lên.
